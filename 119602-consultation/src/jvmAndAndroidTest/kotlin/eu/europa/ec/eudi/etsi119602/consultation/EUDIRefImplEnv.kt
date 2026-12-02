@@ -29,11 +29,7 @@ import kotlinx.io.files.Path
 import java.nio.file.Files
 import java.security.cert.TrustAnchor
 import java.security.cert.X509Certificate
-import kotlin.test.Ignore
-import kotlin.test.Test
-import kotlin.test.assertContentEquals
-import kotlin.test.assertTrue
-import kotlin.test.fail
+import kotlin.test.*
 import kotlin.time.Duration.Companion.hours
 
 object EUDIRefImplEnv {
@@ -181,8 +177,8 @@ class EUDIRefImplEnvTest {
 
             val isChainTrustedForContext = isChainTrustedForContext(httpClient, fileStore)
             // Disabled those two, text fixtures are not compliant
-            // isChainTrustedForContext.testCertificate(EUDIRefImplEnvTestFixtures.pidProviderSigningCertificateNotCompliant, VerificationContext.PID)
-            // isChainTrustedForContext.testCertificate(EUDIRefImplEnvTestFixtures.walletProviderSigningCertificateNotCompliant, VerificationContext.WalletProviderAttestation)
+            isChainTrustedForContext.testCertificate(EUDIRefImplEnvTestFixtures.pidProviderSigningCertificate, VerificationContext.PID)
+            isChainTrustedForContext.testCertificate(EUDIRefImplEnvTestFixtures.walletProviderSigningCertificate, VerificationContext.WalletProviderAttestation)
             isChainTrustedForContext.testCertificate(EUDIRefImplEnvTestFixtures.issuerAccessCertificate, VerificationContext.WalletRelyingPartyAccessCertificate)
             isChainTrustedForContext.testCertificate(EUDIRefImplEnvTestFixtures.verifierAccessCertificate, VerificationContext.WalletRelyingPartyAccessCertificate)
             isChainTrustedForContext.testCertificate(EUDIRefImplEnvTestFixtures.wrprcProviderSigningCertificate, VerificationContext.WalletRelyingPartyRegistrationCertificate)
