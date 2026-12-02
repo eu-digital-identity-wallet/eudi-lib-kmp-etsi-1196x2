@@ -18,6 +18,34 @@ package eu.europa.ec.eudi.etsi119602.consultation
 object EUDIRefImplEnvTestFixtures {
 
     /**
+     * This is a compliant certificate
+     */
+    val pidProviderSigningCertificate =
+        """
+            -----BEGIN CERTIFICATE-----
+            MIIDeTCCAx+gAwIBAgIUXOIZD8M70YqsVAlhxwdCLTAffWowCgYIKoZIzj0EAwIw
+            VzEZMBcGA1UEAwwQUElEIElzc3VlciBDQSAwMjEtMCsGA1UECgwkRVVESSBXYWxs
+            ZXQgUmVmZXJlbmNlIEltcGxlbWVudGF0aW9uMQswCQYDVQQGEwJFVTAeFw0yNjA5
+            MjkxMDUyMDRaFw0yNzEyMjMxMDUyMDNaMHgxIDAeBgNVBAMMF0tvdGxpbiBJc3N1
+            ZXIgRFMgREVWIDAzMRgwFgYDVQRhDA9MRUlFVS0xMjM0NTY3ODkxLTArBgNVBAoM
+            JEVVREkgV2FsbGV0IFJlZmVyZW5jZSBJbXBsZW1lbnRhdGlvbjELMAkGA1UEBhMC
+            RVUwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQGLgzZtoJgy/+mqMlmLzZCvf7P
+            w9fcBf4JWkUt5JxcMEypgl7eEeyyljOHfakKXxy1J3GsA0mSbNDcS6strTlgo4IB
+            pjCCAaIwDAYDVR0TAQH/BAIwADAfBgNVHSMEGDAWgBRCUFC+ELgQ8J1EXI2/qxAI
+            7ifcSTBZBggrBgEFBQcBAQRNMEswSQYIKwYBBQUHMAKGPWh0dHBzOi8vcHJlcHJv
+            ZC5wa2kuZXVkaXcuZGV2L2FpYS9QSURJc3N1ZXJDQTAyLUVVLmNhY2VydC5wZW0w
+            MAYDVR0RBCkwJ4YlaHR0cHM6Ly9kZXYuaXNzdWVyLWJhY2tlbmQuZXVkaXcuZGV2
+            LzAuBgNVHSAEJzAlMCMGAyoDBDAcMBoGCCsGAQUFBwIBFg5leGFtcGxlLnBvbGlj
+            eTAbBgNVHSUEFDASBgcogYxdBQECBgcogbU0BAECMEMGA1UdHwQ8MDowOKA2oDSG
+            Mmh0dHBzOi8vcHJlcHJvZC5wa2kuZXVkaXcuZGV2L2NybC9waWRfQ0FfRVVfMDIu
+            Y3JsMB0GA1UdDgQWBBQu4UVCMdgl9S88KQrmXMgP9JVtLDAOBgNVHQ8BAf8EBAMC
+            B4AwIwYIKwYBBQUHAQMEFzAVMBMGBgQAjkYBBjAJBgcEAIvsTgEBMAoGCCqGSM49
+            BAMCA0gAMEUCIGFFRg9m4VzND1PDlsQcApNSBNhmJGV+a5mox43pnBA0AiEApD/L
+            ckVQx3qJzVxoZ/9puq/vbNW/v/gm30gHmxMXveI=
+            -----END CERTIFICATE-----
+        """.trimIndent()
+
+    /**
      * This is not a compliant certificate
      */
     val pidProviderSigningCertificateNotCompliant =
@@ -40,6 +68,33 @@ object EUDIRefImplEnvTestFixtures {
             MAswCQYHBACL7E4BATAKBggqhkjOPQQDAgNJADBGAiEAymfJqRvn3bqToZEMxrku
             PMIZjiKt9xplNamzAoTpv0kCIQCdzmncNLr51HhgGRZiPj7nolhJNoonoH6TkmZu
             pJXe3A==
+            -----END CERTIFICATE-----
+        """.trimIndent()
+
+    /**
+     * This is a compliant certificate
+     */
+    val walletProviderSigningCertificate =
+        """
+            -----BEGIN CERTIFICATE-----
+            MIIDPTCCAuSgAwIBAgIUTXl5fYiPm7DrVRwrFlpFipqmmXkwCgYIKoZIzj0EAwIw
+            VzEZMBcGA1UEAwwQUElEIElzc3VlciBDQSAwMjEtMCsGA1UECgwkRVVESSBXYWxs
+            ZXQgUmVmZXJlbmNlIEltcGxlbWVudGF0aW9uMQswCQYDVQQGEwJFVTAeFw0yNjA5
+            MzAxMDU4NTlaFw0yODA5MjkxMDU4NThaMHcxHzAdBgNVBAMMFldhbGxldCBQcm92
+            aWRlciBERVYgMDExGDAWBgNVBGEMD0xFSUVVLTEyMzQ1Njc4OTEtMCsGA1UECgwk
+            RVVESSBXYWxsZXQgUmVmZXJlbmNlIEltcGxlbWVudGF0aW9uMQswCQYDVQQGEwJF
+            VTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABE/iINQHG8T5WYHDCb8VL0gfg9Qh
+            JEXkW+QNpAXVkSDW3omHNk34L50QPUHYzacu8L1norXnwEXWfEppWpZQLJ+jggFs
+            MIIBaDAMBgNVHRMBAf8EAjAAMB8GA1UdIwQYMBaAFEJQUL4QuBDwnURcjb+rEAju
+            J9xJMFkGCCsGAQUFBwEBBE0wSzBJBggrBgEFBQcwAoY9aHR0cHM6Ly9wcmVwcm9k
+            LnBraS5ldWRpdy5kZXYvYWlhL1BJRElzc3VlckNBMDItRVUuY2FjZXJ0LnBlbTAu
+            BgNVHSAEJzAlMCMGAyoDBDAcMBoGCCsGAQUFBwIBFg5leGFtcGxlLnBvbGljeTAT
+            BgNVHSUEDDAKBggrgQICAAABAjBDBgNVHR8EPDA6MDigNqA0hjJodHRwczovL3By
+            ZXByb2QucGtpLmV1ZGl3LmRldi9jcmwvcGlkX0NBX0VVXzAyLmNybDAdBgNVHQ4E
+            FgQUqYQDr/ffSuqn+M2PPvCdV3PNd+YwDgYDVR0PAQH/BAQDAgeAMCMGCCsGAQUF
+            BwEDBBcwFTATBgYEAI5GAQYwCQYHBACL7E4BAjAKBggqhkjOPQQDAgNHADBEAiAY
+            H1SsPqSh7tXhdIpvotNY0dsPgly8ktXK1NDSuoMj6gIgHCTnt/PbiLvI+/YbDASf
+            6q80ToIc0pvWyqa3roSAOTg=
             -----END CERTIFICATE-----
         """.trimIndent()
 
