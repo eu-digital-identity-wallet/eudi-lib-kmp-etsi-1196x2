@@ -43,7 +43,7 @@ object Sample {
         //
         val name: X500Name =
             X500NameBuilder(BCStyle.INSTANCE).apply {
-                addRDN(BCStyle.C, "Utopia")
+                addRDN(BCStyle.C, "UT")
                 addRDN(BCStyle.O, "Awesome Organization")
                 addRDN(BCStyle.CN, "Demo Root Certificate")
             }.build()
@@ -55,7 +55,7 @@ object Sample {
         //
         val caSubject =
             X500NameBuilder(BCStyle.INSTANCE).apply {
-                addRDN(BCStyle.C, "Utopia")
+                addRDN(BCStyle.C, "UT")
                 addRDN(BCStyle.O, "Awesome Organization")
                 addRDN(BCStyle.CN, "Demo Intermediate Certificate")
             }.build()
@@ -74,7 +74,7 @@ object Sample {
         //
         val eeSubject =
             X500NameBuilder(BCStyle.INSTANCE).apply {
-                addRDN(BCStyle.C, "Utopia")
+                addRDN(BCStyle.C, "UT")
                 addRDN(BCStyle.O, "Awesome Organization")
                 addRDN(BCStyle.CN, "Demo End-Entity Certificate")
             }.build()
