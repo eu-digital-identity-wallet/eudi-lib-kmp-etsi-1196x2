@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.files.Path
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import java.nio.file.Files
 import kotlin.io.encoding.Base64
 import kotlin.test.Test
@@ -103,6 +104,41 @@ class LoadSingleLoTEWithFileCacheTest {
             fileStore.read(uri)?.jwt,
             "the listener wired by the LoadLoTEAndPointers constructor must commit the verified download",
         )
+    }
+
+    @Test
+    fun verifiedDownload_takesCacheMetadataFromVerifiedLote_whenOwnParserCannotReadIt() = runTest {
+        val cacheDir = tempCacheDir()
+        val fileStore = LoTEFileStore(cacheDir)
+        val nextUpdate = Clock.System.now() + 30.days
+        val (_, lote) = loteJwt(7, nextUpdate)
+        // The file cache's default parser cannot read this payload; the caller's custom parser can.
+        val jwt = "${base64Url("""{"alg":"none"}""")}.${base64Url("""{"not":"a LoTE"}""")}.signature"
+        val customParser = ParseJwt { _ ->
+            ParseJwt.Outcome.Parsed(JsonObject(emptyMap()), ListOfTrustedEntitiesClaims(lote))
+        }
+        val (downloader, _) = mockDownloader(HttpStatusCode.OK to jwt)
+        val loadLoTE = LoadSingleLoTEWithFileCache(cacheDir, downloadSingleLoTE = downloader, fileCacheExpiration = 1.hours)
+        val loader =
+            LoadLoTEAndPointers(
+                constraints = LoadLoTEAndPointers.Constraints.DoNotLoadOtherPointers,
+                verifyJwtSignature = NotValidating,
+                loadLoTE = loadLoTE,
+                parseJwt = customParser,
+            )
+
+        assertIs<LoadLoTEAndPointers.Event.LoTELoaded>(loader.invoke(uri).toList().single())
+
+        val cached = assertNotNull(fileStore.read(uri))
+        assertEquals(jwt, cached.jwt)
+        assertEquals(nextUpdate.toEpochMilliseconds(), cached.metadata.nextUpdate?.toEpochMilliseconds())
+        assertEquals(7, cached.metadata.sequenceNumber)
+        assertEquals(
+            nextUpdate.toEpochMilliseconds(),
+            cached.metadata.expiresAt.toEpochMilliseconds(),
+            "the entry must expire at the verified nextUpdate, not after fileCacheExpiration",
+        )
+        assertEquals(jwt, loadLoTE.lastKnownGood(uri), "the verified entry must be available as last known good")
     }
 
     @Test
