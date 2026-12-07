@@ -153,11 +153,11 @@ public class LoadSingleLoTEWithFileCache internal constructor(
                 when (event) {
                     is LoadLoTEAndPointers.Event.LoTELoaded -> {
                         pendingDownloads.remove(uri)
-                        val metadata = pending.metadata.verifiedBy(event.lote)
-                        if (isSequenceRegression(uri, metadata)) {
+                        val updatedMetadata = event.lote.loTEFileMetadata(pending.metadata.loadedAt)
+                        if (isSequenceRegression(uri, updatedMetadata)) {
                             keepLastKnownGood(uri)
                         } else {
-                            fileStore.write(uri, pending.jwt, metadata)
+                            fileStore.write(uri, pending.jwt, updatedMetadata)
                         }
                     }
 
@@ -252,15 +252,17 @@ public class LoadSingleLoTEWithFileCache internal constructor(
     private fun expiresAt(loadedAt: Instant, nextUpdate: Instant?): Instant = nextUpdate?.takeIf { it > loadedAt } ?: (loadedAt + fileCacheExpiration)
 
     /**
-     * Replaces the staged [LoTEFileMetadata.nextUpdate] and [LoTEFileMetadata.sequenceNumber],
-     * read from the unverified download, with those of the verified [lote].
+     * The cache metadata for this LoTE, loaded at [loadedAt], with its
+     * [LoTEFileMetadata.nextUpdate] and [LoTEFileMetadata.sequenceNumber] taken from its
+     * scheme information.
      */
-    private fun LoTEFileMetadata.verifiedBy(lote: ListOfTrustedEntities): LoTEFileMetadata {
-        val nextUpdate = lote.schemeInformation.nextUpdate
-        return copy(
+    private fun ListOfTrustedEntities.loTEFileMetadata(loadedAt: Instant): LoTEFileMetadata {
+        val nextUpdate = schemeInformation.nextUpdate
+        return LoTEFileMetadata(
+            loadedAt = loadedAt,
             expiresAt = expiresAt(loadedAt, nextUpdate),
             nextUpdate = nextUpdate,
-            sequenceNumber = lote.schemeInformation.sequenceNumber,
+            sequenceNumber = schemeInformation.sequenceNumber,
         )
     }
 
