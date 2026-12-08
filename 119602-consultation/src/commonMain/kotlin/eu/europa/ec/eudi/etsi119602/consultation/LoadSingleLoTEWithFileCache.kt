@@ -15,6 +15,7 @@
  */
 package eu.europa.ec.eudi.etsi119602.consultation
 
+import eu.europa.ec.eudi.etsi119602.datamodel.ListOfTrustedEntities
 import eu.europa.ec.eudi.etsi119602.datamodel.ListOfTrustedEntitiesClaims
 import eu.europa.ec.eudi.etsi119602.datamodel.Uri
 import eu.europa.ec.eudi.etsi1196x2.consultation.consultationPlatform
@@ -39,7 +40,6 @@ import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -69,7 +69,6 @@ import kotlin.time.Instant
  * @param clock the clock used to determine cache expiration
  * @param fileCacheExpiration the default duration after which a cached LoTE expires if no nextUpdate is present
  * @param ioDispatcher the dispatcher used for I/O operations
- * @param parseJwt optional service to parse JWTs to extract nextUpdate
  */
 public class LoadSingleLoTEWithFileCache internal constructor(
     private val fileStore: LoTEFileStore,
@@ -77,7 +76,6 @@ public class LoadSingleLoTEWithFileCache internal constructor(
     private val clock: Clock = Clock.System,
     private val fileCacheExpiration: Duration = 24.hours,
     private val ioDispatcher: CoroutineDispatcher = consultationPlatform().ioDispatcher,
-    private val parseJwt: ParseJwt<JsonObject, ListOfTrustedEntitiesClaims> = ParseJwt(),
 ) : LoadLoTE<String>,
     LoTEEventListener,
     LoTEFallbackProvider {
@@ -99,7 +97,7 @@ public class LoadSingleLoTEWithFileCache internal constructor(
 
     private val mutex = Mutex()
 
-    private data class PendingDownload(val jwt: String, val metadata: LoTEFileMetadata)
+    private data class PendingDownload(val jwt: String, val loadedAt: Instant)
 
     private val pendingDownloads = mutableMapOf<Uri, PendingDownload>()
 
@@ -130,6 +128,10 @@ public class LoadSingleLoTEWithFileCache internal constructor(
      * (content guard), so concurrent download/verification cycles for the same URI cannot
      * commit or discard each other's downloads.
      *
+     * The metadata of a committed entry is computed from the verified
+     * [LoadLoTEAndPointers.Event.LoTELoaded.lote], so it agrees with the parser that
+     * [LoadLoTEAndPointers] used. A staged download carries no metadata of its own.
+     *
      * On a [LoadLoTEAndPointers.Event.Problem] (and on a loaded LoTE whose
      * [ListOfTrustedEntitiesClaims.sequenceNumber] regressed below the cached one) the
      * previously cached copy is kept: its [LoTEFileMetadata.expiresAt] is extended to
@@ -147,10 +149,11 @@ public class LoadSingleLoTEWithFileCache internal constructor(
                 when (event) {
                     is LoadLoTEAndPointers.Event.LoTELoaded -> {
                         pendingDownloads.remove(uri)
-                        if (isSequenceRegression(uri, pending.metadata)) {
+                        val updatedMetadata = event.lote.loTEFileMetadata(pending.loadedAt)
+                        if (isSequenceRegression(uri, updatedMetadata)) {
                             keepLastKnownGood(uri)
                         } else {
-                            fileStore.write(uri, pending.jwt, pending.metadata)
+                            fileStore.write(uri, pending.jwt, updatedMetadata)
                         }
                     }
 
@@ -202,46 +205,36 @@ public class LoadSingleLoTEWithFileCache internal constructor(
         }
     }
 
-    private suspend fun downloadAndStage(loadFromHttp: DownloadSingleLoTE, uri: Uri): LoadLoTE.Outcome<String> {
-        fun createMetadata(jwt: String): LoTEFileMetadata {
-            val loadedAt = clock.now()
-
-            // Try to extract nextUpdate and sequenceNumber from JWT payload
-            val (nextUpdate, sequenceNumber) = runCatching {
-                when (val result = parseJwt(jwt)) {
-                    is ParseJwt.Outcome.Parsed -> {
-                        with(result.payload.listOfTrustedEntities.schemeInformation) {
-                            nextUpdate to sequenceNumber
-                        }
-                    }
-
-                    is ParseJwt.Outcome.ParseFailed -> null to null
-                }
-            }.getOrElse { null to null }
-
-            // Calculate expiration time
-            val expiresAt = nextUpdate?.let {
-                // Use nextUpdate if it's in the future
-                if (it > loadedAt) it else loadedAt + fileCacheExpiration
-            } ?: (loadedAt + fileCacheExpiration)
-
-            return LoTEFileMetadata(
-                loadedAt = loadedAt,
-                expiresAt = expiresAt,
-                nextUpdate = nextUpdate,
-                sequenceNumber = sequenceNumber,
-            )
+    private suspend fun downloadAndStage(loadFromHttp: DownloadSingleLoTE, uri: Uri): LoadLoTE.Outcome<String> = when (val httpResult = loadFromHttp(uri)) {
+        is LoadLoTE.Outcome.Loaded -> {
+            // Stage the download; it is committed to the cache, with metadata taken from the
+            // verified LoTE, only when [onEvent] confirms that the higher level verified it.
+            pendingDownloads[uri] = PendingDownload(httpResult.content, clock.now())
+            httpResult
         }
-        return when (val httpResult = loadFromHttp(uri)) {
-            is LoadLoTE.Outcome.Loaded -> {
-                // Stage the download; it is committed to the cache only when [onEvent] confirms
-                // that the higher level verified it.
-                pendingDownloads[uri] = PendingDownload(httpResult.content, createMetadata(httpResult.content))
-                httpResult
-            }
 
-            is LoadLoTE.Outcome.NotFound -> httpResult
-        }
+        is LoadLoTE.Outcome.NotFound -> httpResult
+    }
+
+    /**
+     * The cache expiration for a LoTE loaded at [loadedAt]: its [nextUpdate] when that is in the
+     * future, otherwise [fileCacheExpiration] after [loadedAt].
+     */
+    private fun expiresAt(loadedAt: Instant, nextUpdate: Instant?): Instant = nextUpdate?.takeIf { it > loadedAt } ?: (loadedAt + fileCacheExpiration)
+
+    /**
+     * The cache metadata for this LoTE, loaded at [loadedAt], with its
+     * [LoTEFileMetadata.nextUpdate] and [LoTEFileMetadata.sequenceNumber] taken from its
+     * scheme information.
+     */
+    private fun ListOfTrustedEntities.loTEFileMetadata(loadedAt: Instant): LoTEFileMetadata {
+        val nextUpdate = schemeInformation.nextUpdate
+        return LoTEFileMetadata(
+            loadedAt = loadedAt,
+            expiresAt = expiresAt(loadedAt, nextUpdate),
+            nextUpdate = nextUpdate,
+            sequenceNumber = schemeInformation.sequenceNumber,
+        )
     }
 
     /**
