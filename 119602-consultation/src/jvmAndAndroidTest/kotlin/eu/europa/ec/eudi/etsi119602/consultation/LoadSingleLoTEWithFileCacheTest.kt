@@ -107,12 +107,13 @@ class LoadSingleLoTEWithFileCacheTest {
     }
 
     @Test
-    fun verifiedDownload_takesCacheMetadataFromVerifiedLote_whenOwnParserCannotReadIt() = runTest {
+    fun verifiedDownload_takesCacheMetadataFromVerifiedLote_parsedByCustomParser() = runTest {
         val cacheDir = tempCacheDir()
         val fileStore = LoTEFileStore(cacheDir)
         val nextUpdate = Clock.System.now() + 30.days
         val (_, lote) = loteJwt(7, nextUpdate)
-        // The file cache's default parser cannot read this payload; the caller's custom parser can.
+        // The default ParseJwt cannot read this payload; only the custom parser given to
+        // LoadLoTEAndPointers can, so the cache metadata must come from the verified event.lote.
         val jwt = "${base64Url("""{"alg":"none"}""")}.${base64Url("""{"not":"a LoTE"}""")}.signature"
         val customParser = ParseJwt { _ ->
             ParseJwt.Outcome.Parsed(JsonObject(emptyMap()), ListOfTrustedEntitiesClaims(lote))
