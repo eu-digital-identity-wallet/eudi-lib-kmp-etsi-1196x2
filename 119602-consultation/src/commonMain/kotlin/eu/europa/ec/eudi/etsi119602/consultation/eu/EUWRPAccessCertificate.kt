@@ -32,7 +32,10 @@ public fun wrpAccessCertificateProfile(
 ): CertificateProfile = certificateProfile {
     // Basic certificate requirements
     endEntity()
-    keyUsageDigitalSignature()
+    // TS 119 411-8 GEN-6.6.1-01 -> EN 319 411-1 GEN-6.6.1-02 -> EN 319 412-2 NAT-4.3.2 / EN 319 412-3 LEG-4.3.1:
+    // keyUsage must be one (and only one) of the settings in table 1 of EN 319 412-2.
+    // Type A (nonRepudiation only) carries no digitalSignature bit.
+    keyUsageOneOfETSI319412Types()
     wrpacExplicitExtensionCriticality()
     validAt(at)
     policyOneOf(NCP_N_EUDIWRP, NCP_L_EUDIWRP, QCP_N_EUDIWRP, QCP_L_EUDIWRP)

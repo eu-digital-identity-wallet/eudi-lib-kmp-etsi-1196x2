@@ -10,7 +10,7 @@ structural alignment** with all critical infrastructure components in place.
 
 **Key Findings:**
 
-- ✅ Correctly validates: end-entity certificate type, digitalSignature key usage, validity period, certificate policy
+- ✅ Correctly validates: end-entity certificate type, keyUsage types A/B/C/F (EN 319 412-2 NAT-4.3.2, EN 319 412-3 LEG-4.3.1), validity period, certificate policy
   OIDs, self-signed rejection
 - ✅ AuthorityInfoAccess (AIA) extension enforced for CA-issued certificates
 - ✅ QCStatement requirements for qualified certificates (QCP-n and QCP-l) now validated
@@ -24,7 +24,7 @@ structural alignment** with all critical infrastructure components in place.
 - ✅ Subject DN attribute validation for natural person and legal person certificates implemented
 - ✅ Issuer DN attribute validation implemented (WRPAC Provider CA always validated as legal person)
 - ✅ organizationIdentifier format validation implemented (EN 319 412-1 clause 5.1.4)
-- ✅ KeyUsage extension criticality validation implemented (RFC 5280 section 4.2.1.3) - `keyUsageDigitalSignature()` validates both digitalSignature bit and critical flag
+- ✅ KeyUsage validation implemented - `keyUsageOneOfETSI319412Types()` requires exactly one of the settings Type A, B, C or F of EN 319 412-2 table 1 (Type A, nonRepudiation only, is the setting recommended by EN 319 412-3 LEG-4.3.1-4 for legal persons)
 - ✅ Extension criticality control implemented (EN 319 412-1 GEN-4.1-2) - only keyUsage and basicConstraints may be critical, all other extensions must be non-critical
 - ✅ "Signing vs Sealing" is **not a certificate-level validation requirement** - WRPACs support both electronic
   signature and electronic seal per ETSI TS 119 475 clause 4.1, this is a policy-level distinction about the
@@ -57,7 +57,7 @@ public fun wrpAccessCertificateProfile(
 ): CertificateProfile = certificateProfile {
     // Basic certificate requirements
     endEntity()
-    keyUsageDigitalSignature()
+    keyUsageOneOfETSI319412Types()
     wrpacExplicitExtensionCriticality()
     validAt(at)
     policyOneOf(NCP_N_EUDIWRP, NCP_L_EUDIWRP, QCP_N_EUDIWRP, QCP_L_EUDIWRP)
@@ -131,8 +131,8 @@ internal fun ProfileBuilder.wrpacExplicitExtensionCriticality() {
 | Requirement                         | ETSI Reference          | Implementation                                           | Status |
 |-------------------------------------|-------------------------|----------------------------------------------------------|--------|
 | End-entity certificate (cA=FALSE)   | TS 119 411-8 6.6.1      | `endEntity()`                                            | ✅      |
-| Key Usage: digitalSignature         | TS 119 411-8 6.6.1      | `keyUsageDigitalSignature()`                             | ✅      |
-| KeyUsage criticality                | RFC 5280 4.2.1.3        | `keyUsageDigitalSignature()` (validates critical bit)    | ✅      |
+| Key Usage: Type A, B, C or F        | TS 119 411-8 GEN-6.6.1-01 → EN 319 412-2 NAT-4.3.2 / EN 319 412-3 LEG-4.3.1 | `keyUsageOneOfETSI319412Types()` | ✅      |
+| KeyUsage criticality                | RFC 5280 4.2.1.3        | `wrpacExplicitExtensionCriticality()` (critical or non-critical allowed) | ✅      |
 | Validity at time of use             | TS 119 411-8 6.6.1      | `validAt(at)`                                            | ✅      |
 | Certificate Policy OID              | TS 119 411-8 5.3, 6.6.1 | `policyOneOf(policies)`                                  | ✅      |
 | Not self-signed                     | TS 119 411-8 implicit   | `notSelfSigned()`                                        | ✅      |
