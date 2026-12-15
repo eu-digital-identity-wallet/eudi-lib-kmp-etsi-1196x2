@@ -31,6 +31,7 @@ import org.bouncycastle.asn1.x509.AccessDescription
 import org.bouncycastle.asn1.x509.ExtendedKeyUsage
 import org.bouncycastle.asn1.x509.GeneralName
 import org.bouncycastle.asn1.x509.KeyPurposeId
+import org.bouncycastle.asn1.x509.KeyUsage
 import java.security.cert.X509Certificate
 import java.util.*
 import kotlin.test.*
@@ -111,6 +112,7 @@ class EUWRPAccessCertificateTest {
         ocspUri: String? = "http://ocsp.example.com/",
         crlDistributionPointUri: String? = null,
         subjectAltNameUri: String? = "https://wallet-relying-party.example.com",
+        keyUsage: KeyUsage = KeyUsage(KeyUsage.digitalSignature),
         keyUsageCritical: Boolean = true,
         basicConstraintsCritical: Boolean = true,
         subjectAltNameCritical: Boolean = false,
@@ -129,6 +131,7 @@ class EUWRPAccessCertificateTest {
             ocspUri = ocspUri,
             crlDistributionPointUri = crlDistributionPointUri,
             subjectAltNameUri = subjectAltNameUri,
+            keyUsage = keyUsage,
             keyUsageCritical = keyUsageCritical,
             basicConstraintsCritical = basicConstraintsCritical,
             subjectAltNameCritical = subjectAltNameCritical,
@@ -217,6 +220,68 @@ class EUWRPAccessCertificateTest {
         val evaluation = evaluateEndEntityCertificateConstraints(certificate)
         assertTrue(evaluation.isMet(), evaluation.reasons())
     }
+
+    //
+    // keyUsage: one of types A, B, C or F of EN 319 412-2 table 1 (EN 319 412-2 NAT-4.3.2, EN 319 412-3 LEG-4.3.1)
+    //
+
+    private fun shouldAcceptKeyUsage(keyUsage: KeyUsage, policyOid: String, subject: X500Name) = runTest {
+        val certificate = genCAIssuedEndEntityCertificate(
+            subject = subject,
+            policyOids = listOf(policyOid),
+            keyUsage = keyUsage,
+        )
+        val evaluation = evaluateEndEntityCertificateConstraints(certificate)
+        assertTrue(evaluation.isMet(), evaluation.reasons())
+    }
+
+    private fun shouldRejectKeyUsage(keyUsage: KeyUsage) = runTest {
+        val certificate = genCAIssuedEndEntityCertificate(
+            subject = legalPersonSubject,
+            policyOids = listOf(ETSI119411Part8.NCP_L_EUDIWRP),
+            keyUsage = keyUsage,
+        )
+        val evaluation = evaluateEndEntityCertificateConstraints(certificate)
+        assertIs<CertificateConstraintEvaluation.Violated>(evaluation)
+        evaluation.assertSingleViolation { it.contains("keyUsage", ignoreCase = true) }
+    }
+
+    @Test
+    fun `WRPAC for a legal person with keyUsage Type A (nonRepudiation) is accepted`() = // EN 319 412-3 LEG-4.3.1-4: of types A, B and F, type A should be used
+        shouldAcceptKeyUsage(KeyUsage(KeyUsage.nonRepudiation), ETSI119411Part8.NCP_L_EUDIWRP, legalPersonSubject)
+
+    @Test
+    fun `WRPAC for a natural person with keyUsage Type A (nonRepudiation) is accepted`() = shouldAcceptKeyUsage(KeyUsage(KeyUsage.nonRepudiation), ETSI119411Part8.NCP_N_EUDIWRP, naturalPersonSubject)
+
+    @Test
+    fun `WRPAC with keyUsage Type B is accepted`() = shouldAcceptKeyUsage(
+        KeyUsage(KeyUsage.digitalSignature or KeyUsage.nonRepudiation),
+        ETSI119411Part8.NCP_L_EUDIWRP,
+        legalPersonSubject,
+    )
+
+    @Test
+    fun `WRPAC with keyUsage Type C is accepted`() = shouldAcceptKeyUsage(KeyUsage(KeyUsage.digitalSignature), ETSI119411Part8.NCP_L_EUDIWRP, legalPersonSubject)
+
+    @Test
+    fun `WRPAC with keyUsage Type F (keyEncipherment) is accepted`() = shouldAcceptKeyUsage(
+        KeyUsage(KeyUsage.digitalSignature or KeyUsage.nonRepudiation or KeyUsage.keyEncipherment),
+        ETSI119411Part8.NCP_L_EUDIWRP,
+        legalPersonSubject,
+    )
+
+    @Test
+    fun `WRPAC with keyUsage Type F (keyAgreement) is accepted`() = shouldAcceptKeyUsage(
+        KeyUsage(KeyUsage.digitalSignature or KeyUsage.nonRepudiation or KeyUsage.keyAgreement),
+        ETSI119411Part8.NCP_L_EUDIWRP,
+        legalPersonSubject,
+    )
+
+    @Test
+    fun `WRPAC with keyUsage that is not one of types A B C or F is rejected`() = shouldRejectKeyUsage(KeyUsage(KeyUsage.keyEncipherment))
+
+    @Test
+    fun `WRPAC with mixed keyUsage (digitalSignature and keyCertSign) is rejected`() = shouldRejectKeyUsage(KeyUsage(KeyUsage.digitalSignature or KeyUsage.keyCertSign))
 
     @Test
     fun `WRPAC with a non-critical basicConstraints is accepted`() = runTest {
