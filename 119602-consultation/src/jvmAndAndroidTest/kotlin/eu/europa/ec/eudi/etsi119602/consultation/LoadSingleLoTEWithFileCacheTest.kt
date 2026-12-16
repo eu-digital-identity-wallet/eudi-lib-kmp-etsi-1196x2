@@ -135,11 +135,37 @@ class LoadSingleLoTEWithFileCacheTest {
         assertEquals(nextUpdate.toEpochMilliseconds(), cached.metadata.nextUpdate?.toEpochMilliseconds())
         assertEquals(7, cached.metadata.sequenceNumber)
         assertEquals(
-            nextUpdate.toEpochMilliseconds(),
+            (cached.metadata.loadedAt + 1.hours).toEpochMilliseconds(),
             cached.metadata.expiresAt.toEpochMilliseconds(),
-            "the entry must expire at the verified nextUpdate, not after fileCacheExpiration",
+            "nextUpdate is an upper bound: the entry is fresh for fileCacheExpiration, not until nextUpdate",
         )
         assertEquals(jwt, loadLoTE.lastKnownGood(uri), "the verified entry must be available as last known good")
+    }
+
+    @Test
+    fun cachedLote_isRefreshedAfterFileCacheExpiration_evenWhenNextUpdateIsFarAway() = runTest {
+        val cacheDir = tempCacheDir()
+        val fileStore = LoTEFileStore(cacheDir)
+        val start = Instant.fromEpochMilliseconds(Clock.System.now().toEpochMilliseconds())
+        var now = start
+        val clock = object : Clock {
+            override fun now(): Instant = now
+        }
+        val (jwt, lote) = loteJwt(1, start + 180.days)
+        val (downloader, requests) = mockDownloader(HttpStatusCode.OK to jwt)
+        val loader = LoadSingleLoTEWithFileCache(cacheDir, downloadSingleLoTE = downloader, clock = clock, fileCacheExpiration = 4.hours)
+
+        loader.invoke(uri)
+        loader.onEvent(uri, jwt, LoadLoTEAndPointers.Event.LoTELoaded(lote, uri, 0))
+        assertEquals(start + 4.hours, assertNotNull(fileStore.read(uri)).metadata.expiresAt)
+
+        now = start + 3.hours
+        loader.invoke(uri)
+        assertEquals(1, requests.size, "the entry is still fresh")
+
+        now = start + 5.hours
+        loader.invoke(uri)
+        assertEquals(2, requests.size, "the entry must be re-checked after fileCacheExpiration, although nextUpdate is 180 days away")
     }
 
     @Test
