@@ -10,8 +10,7 @@ structural alignment** with all critical infrastructure components in place.
 
 **Key Findings:**
 
-- ✅ Correctly validates: end-entity certificate type, digitalSignature key usage, validity period, certificate policy
-  OIDs, self-signed rejection
+- ✅ Correctly validates: end-entity certificate type, keyUsage types A/B/F (EN 319 412-2 table 1, NAT-4.3.2-2 / LEG-4.3.1-3), validity period, certificate policy OIDs, self-signed rejection
 - ✅ AuthorityInfoAccess (AIA) extension enforced for CA-issued certificates
 - ✅ QCStatement requirements for qualified certificates (QCP-n and QCP-l) now validated
 - ✅ X.509 v3 validation implemented
@@ -24,7 +23,7 @@ structural alignment** with all critical infrastructure components in place.
 - ✅ Subject DN attribute validation for natural person and legal person certificates implemented
 - ✅ Issuer DN attribute validation implemented (WRPAC Provider CA always validated as legal person)
 - ✅ organizationIdentifier format validation implemented (EN 319 412-1 clause 5.1.4)
-- ✅ KeyUsage extension criticality validation implemented (RFC 5280 section 4.2.1.3) - `keyUsageDigitalSignature()` validates both digitalSignature bit and critical flag
+- ✅ KeyUsage extension criticality validation implemented (RFC 5280 section 4.2.1.3) - `keyUsageOneOf(...)` validates keyUsage types A/B/F; the critical flag is enforced by `wrpacExplicitExtensionCriticality()`
 - ✅ Extension criticality control implemented (EN 319 412-1 GEN-4.1-2) - only keyUsage and basicConstraints may be critical, all other extensions must be non-critical
 - ✅ "Signing vs Sealing" is **not a certificate-level validation requirement** - WRPACs support both electronic
   signature and electronic seal per ETSI TS 119 475 clause 4.1, this is a policy-level distinction about the
@@ -57,7 +56,15 @@ public fun wrpAccessCertificateProfile(
 ): CertificateProfile = certificateProfile {
     // Basic certificate requirements
     endEntity()
-    keyUsageDigitalSignature()
+    // TS 119 411-8 GEN-6.6.1-01 -> EN 319 411-1 6.6.1 -> EN 319 412-3 LEG-4.3.1-3 / EN 319 412-2 NAT-4.3.2-2:
+    // one of Type A, B or F (EN 319 412-2 table 1); Type A (nonRepudiation) is recommended for legal persons
+    // (LEG-4.3.1-4). Type C is not applicable to WRPACs.
+    keyUsageOneOf(
+        KeyUsageSetting.TYPE_A,
+        KeyUsageSetting.TYPE_B,
+        KeyUsageSetting.TYPE_F_KEY_ENCIPHERMENT,
+        KeyUsageSetting.TYPE_F_KEY_AGREEMENT,
+    )
     wrpacExplicitExtensionCriticality()
     validAt(at)
     policyOneOf(NCP_N_EUDIWRP, NCP_L_EUDIWRP, QCP_N_EUDIWRP, QCP_L_EUDIWRP)
@@ -131,8 +138,8 @@ internal fun ProfileBuilder.wrpacExplicitExtensionCriticality() {
 | Requirement                         | ETSI Reference          | Implementation                                           | Status |
 |-------------------------------------|-------------------------|----------------------------------------------------------|--------|
 | End-entity certificate (cA=FALSE)   | TS 119 411-8 6.6.1      | `endEntity()`                                            | ✅      |
-| Key Usage: digitalSignature         | TS 119 411-8 6.6.1      | `keyUsageDigitalSignature()`                             | ✅      |
-| KeyUsage criticality                | RFC 5280 4.2.1.3        | `keyUsageDigitalSignature()` (validates critical bit)    | ✅      |
+| Key Usage: types A/B/F              | EN 319 412-3 4.3.1 / EN 319 412-2 4.3.2 (LEG-4.3.1-3 / NAT-4.3.2-2) | `keyUsageOneOf(TYPE_A, TYPE_B, TYPE_F_…)`               | ✅      |
+| KeyUsage criticality                | RFC 5280 4.2.1.3        | `wrpacExplicitExtensionCriticality()`                    | ✅      |
 | Validity at time of use             | TS 119 411-8 6.6.1      | `validAt(at)`                                            | ✅      |
 | Certificate Policy OID              | TS 119 411-8 5.3, 6.6.1 | `policyOneOf(policies)`                                  | ✅      |
 | Not self-signed                     | TS 119 411-8 implicit   | `notSelfSigned()`                                        | ✅      |
@@ -150,7 +157,6 @@ internal fun ProfileBuilder.wrpacExplicitExtensionCriticality() {
 | Subject DN: Natural person attrs    | EN 319 412-2 4.2.2      | `wrpacSubject()` → `naturalPersonDN()`                  | ✅      |
 | Subject DN: Legal person attrs      | EN 319 412-3 4.2.1      | `wrpacSubject()` → `legalPersonDN()`                    | ✅      |
 | Issuer DN: Legal person attrs       | EN 319 412-3 4.2.3      | `issuerLegalPerson()`                                    | ✅      |
-| KeyUsage criticality                | RFC 5280 4.2.1.3        | `requireKeyUsageCritical()`                              | ✅      |
 | organizationIdentifier format       | EN 319 412-1 5.1.4      | `ETSI319412Part1.ORG_ID_PATTERN`                         | ✅      |
 | Extension criticality control       | EN 319 412-1 GEN-4.1-2  | `wrpacExplicitExtensionCriticality()`                    | ✅      |
 
@@ -204,7 +210,7 @@ internal fun ProfileBuilder.wrpacExplicitExtensionCriticality() {
 | Extension                         | Presence       | Criticality | Compliance | Notes                                          |
 |-----------------------------------|----------------|-------------|------------|------------------------------------------------|
 | authorityKeyIdentifier            | M              | NC          | ✅          |                                                |
-| keyUsage                          | M              | C           | ✅          | Bits validated, criticality enforced           |
+| keyUsage                          | M              | C           | ✅          | exactly one of types A/B/F (EN 319 412-2 table 1, NAT-4.3.2-2/LEG-4.3.1-3), criticality enforced |
 | basicConstraints                  | M (end-entity) | C           | ✅          | Enforced via endEntity(), must be critical     |
 | CRLDistributionPoints             | M(C)           | NC          | ✅          |                                                |
 | AuthorityInfoAccess               | M              | NC          | ✅          | Enforced (caIssuers)                           |

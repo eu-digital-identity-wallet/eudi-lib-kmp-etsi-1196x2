@@ -31,6 +31,7 @@ import org.bouncycastle.asn1.x509.AccessDescription
 import org.bouncycastle.asn1.x509.ExtendedKeyUsage
 import org.bouncycastle.asn1.x509.GeneralName
 import org.bouncycastle.asn1.x509.KeyPurposeId
+import org.bouncycastle.asn1.x509.KeyUsage
 import java.security.cert.X509Certificate
 import java.util.*
 import kotlin.test.*
@@ -111,6 +112,7 @@ class EUWRPAccessCertificateTest {
         ocspUri: String? = "http://ocsp.example.com/",
         crlDistributionPointUri: String? = null,
         subjectAltNameUri: String? = "https://wallet-relying-party.example.com",
+        keyUsage: KeyUsage = KeyUsage(KeyUsage.digitalSignature or KeyUsage.nonRepudiation), // Default: Type B
         keyUsageCritical: Boolean = true,
         basicConstraintsCritical: Boolean = true,
         subjectAltNameCritical: Boolean = false,
@@ -123,6 +125,7 @@ class EUWRPAccessCertificateTest {
             signerKey = caKeyPair.private,
             sigAlg = "SHA256withECDSA",
             subject = subject,
+            keyUsage = keyUsage,
             qcStatements = qcStatements,
             policyOids = policyOids,
             caIssuersUri = caIssuersUri,
@@ -216,6 +219,74 @@ class EUWRPAccessCertificateTest {
         )
         val evaluation = evaluateEndEntityCertificateConstraints(certificate)
         assertTrue(evaluation.isMet(), evaluation.reasons())
+    }
+
+    @Test
+    fun `WRPAC with keyUsage Type A (nonRepudiation only) is accepted`() = runTest {
+        val certificate = genCAIssuedEndEntityCertificate(
+            subject = legalPersonSubject,
+            policyOids = listOf(ETSI119411Part8.NCP_L_EUDIWRP),
+            keyUsage = KeyUsage(KeyUsage.nonRepudiation),
+        )
+        val evaluation = evaluateEndEntityCertificateConstraints(certificate)
+        assertTrue(evaluation.isMet(), evaluation.reasons())
+    }
+
+    @Test
+    fun `WRPAC with keyUsage Type B is accepted`() = runTest {
+        val certificate = genCAIssuedEndEntityCertificate(
+            subject = legalPersonSubject,
+            policyOids = listOf(ETSI119411Part8.NCP_L_EUDIWRP),
+            keyUsage = KeyUsage(KeyUsage.nonRepudiation or KeyUsage.digitalSignature),
+        )
+        val evaluation = evaluateEndEntityCertificateConstraints(certificate)
+        assertTrue(evaluation.isMet(), evaluation.reasons())
+    }
+
+    @Test
+    fun `WRPAC with keyUsage Type F (keyEncipherment) is accepted`() = runTest {
+        val certificate = genCAIssuedEndEntityCertificate(
+            subject = legalPersonSubject,
+            policyOids = listOf(ETSI119411Part8.NCP_L_EUDIWRP),
+            keyUsage = KeyUsage(KeyUsage.nonRepudiation or KeyUsage.digitalSignature or KeyUsage.keyEncipherment),
+        )
+        val evaluation = evaluateEndEntityCertificateConstraints(certificate)
+        assertTrue(evaluation.isMet(), evaluation.reasons())
+    }
+
+    @Test
+    fun `WRPAC with keyUsage Type F (keyAgreement) is accepted`() = runTest {
+        val certificate = genCAIssuedEndEntityCertificate(
+            subject = legalPersonSubject,
+            policyOids = listOf(ETSI119411Part8.NCP_L_EUDIWRP),
+            keyUsage = KeyUsage(KeyUsage.nonRepudiation or KeyUsage.digitalSignature or KeyUsage.keyAgreement),
+        )
+        val evaluation = evaluateEndEntityCertificateConstraints(certificate)
+        assertTrue(evaluation.isMet(), evaluation.reasons())
+    }
+
+    @Test
+    fun `WRPAC with keyUsage Type C (digitalSignature only) is rejected`() = runTest {
+        val certificate = genCAIssuedEndEntityCertificate(
+            subject = legalPersonSubject,
+            policyOids = listOf(ETSI119411Part8.NCP_L_EUDIWRP),
+            keyUsage = KeyUsage(KeyUsage.digitalSignature),
+        )
+        val evaluation = evaluateEndEntityCertificateConstraints(certificate)
+        assertFalse(evaluation.isMet())
+        evaluation.assertSingleViolation { it.contains("keyUsage", ignoreCase = true) }
+    }
+
+    @Test
+    fun `WRPAC with keyUsage keyCertSign only is rejected`() = runTest {
+        val certificate = genCAIssuedEndEntityCertificate(
+            subject = legalPersonSubject,
+            policyOids = listOf(ETSI119411Part8.NCP_L_EUDIWRP),
+            keyUsage = KeyUsage(KeyUsage.keyCertSign),
+        )
+        val evaluation = evaluateEndEntityCertificateConstraints(certificate)
+        assertFalse(evaluation.isMet())
+        evaluation.assertSingleViolation { it.contains("keyUsage", ignoreCase = true) }
     }
 
     @Test
@@ -347,7 +418,7 @@ class EUWRPAccessCertificateTest {
         val (_, certHolder) = CertOps.genSelfSignedEndEntityCertificate(
             sigAlg = "SHA256withECDSA",
             subject = naturalPersonSubject,
-            keyUsage = org.bouncycastle.asn1.x509.KeyUsage(org.bouncycastle.asn1.x509.KeyUsage.digitalSignature),
+            keyUsage = KeyUsage(KeyUsage.digitalSignature),
             policyOids = listOf(ETSI119411Part8.NCP_N_EUDIWRP),
         )
         val certificate = certHolder.toX509Certificate()

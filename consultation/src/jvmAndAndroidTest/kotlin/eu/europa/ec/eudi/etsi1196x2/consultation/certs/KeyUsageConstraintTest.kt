@@ -126,4 +126,71 @@ class KeyUsageConstraintTest {
         assertTrue(!constraintEvaluation.isMet())
         assertTrue(constraintEvaluation.violations.any { it.reason.contains("does not contain keyUsage", ignoreCase = true) })
     }
+
+    private suspend fun evaluateKeyUsageOneOf(
+        certificate: X509Certificate,
+        vararg settings: KeyUsageSetting,
+    ): CertificateConstraintEvaluation {
+        val profile = certificateProfile { keyUsageOneOf(*settings) }
+        return certificateProfileValidator.validate(profile, certificate)
+    }
+
+    @Test
+    fun `keyUsageOneOf should accept an exact match`() = runTest {
+        val certificate = caIssuedEndEntity(KeyUsage(KeyUsage.digitalSignature))
+        val constraintEvaluation = evaluateKeyUsageOneOf(certificate, KeyUsageSetting.TYPE_C)
+        assertTrue(constraintEvaluation.isMet(), "Exact match should be accepted: $constraintEvaluation")
+    }
+
+    @Test
+    fun `keyUsageOneOf should reject a near match with an extra bit`() = runTest {
+        val certificate = caIssuedEndEntity(KeyUsage(KeyUsage.digitalSignature or KeyUsage.nonRepudiation))
+        val constraintEvaluation = evaluateKeyUsageOneOf(certificate, KeyUsageSetting.TYPE_C)
+        assertTrue(!constraintEvaluation.isMet())
+        assertTrue(constraintEvaluation.violations.any { it.reason.contains("keyUsage", ignoreCase = true) })
+    }
+
+    @Test
+    fun `keyUsageOneOf should accept any setting of a multi-setting list`() = runTest {
+        val settings = arrayOf(KeyUsageSetting.TYPE_A, KeyUsageSetting.TYPE_B)
+        val typeACert = caIssuedEndEntity(KeyUsage(KeyUsage.nonRepudiation))
+        val typeBCert = caIssuedEndEntity(KeyUsage(KeyUsage.nonRepudiation or KeyUsage.digitalSignature))
+        val digitalSignatureOnlyCert = caIssuedEndEntity(KeyUsage(KeyUsage.digitalSignature))
+        assertTrue(evaluateKeyUsageOneOf(typeACert, *settings).isMet(), "Type A should be accepted")
+        assertTrue(evaluateKeyUsageOneOf(typeBCert, *settings).isMet(), "Type B should be accepted")
+        assertTrue(!evaluateKeyUsageOneOf(digitalSignatureOnlyCert, *settings).isMet(), "Type C only should be rejected")
+    }
+
+    @Test
+    fun `keyUsageOneOf should reject certificate without keyUsage extension`() = runTest {
+        val certificate = caIssuedEndEntity(keyUsage = null)
+        val constraintEvaluation = evaluateKeyUsageOneOf(certificate, KeyUsageSetting.TYPE_C)
+        assertTrue(!constraintEvaluation.isMet())
+        assertTrue(constraintEvaluation.violations.any { it.reason.contains("does not contain keyUsage", ignoreCase = true) })
+    }
+
+    @Test
+    fun `keyUsageCertSign should accept keyCertSign with extra bits`() = runTest {
+        val certificate = caIssuedEndEntity(KeyUsage(KeyUsage.keyCertSign or KeyUsage.digitalSignature))
+        val profile = certificateProfile { keyUsageCertSign() }
+        val constraintEvaluation = certificateProfileValidator.validate(profile, certificate)
+        assertTrue(constraintEvaluation.isMet(), "keyCertSign + digitalSignature should be accepted: $constraintEvaluation")
+    }
+
+    @Test
+    fun `keyUsageCertSign should reject when keyCertSign is not set`() = runTest {
+        val certificate = caIssuedEndEntity(KeyUsage(KeyUsage.digitalSignature))
+        val profile = certificateProfile { keyUsageCertSign() }
+        val constraintEvaluation = certificateProfileValidator.validate(profile, certificate)
+        assertTrue(!constraintEvaluation.isMet())
+        assertTrue(constraintEvaluation.violations.any { it.reason.contains("keyUsage") })
+    }
+
+    @Test
+    fun `keyUsageDigitalSignature should accept digitalSignature with extra bits`() = runTest {
+        val certificate = caIssuedEndEntity(KeyUsage(KeyUsage.digitalSignature or KeyUsage.nonRepudiation))
+        val profile = certificateProfile { keyUsageDigitalSignature() }
+        val constraintEvaluation = certificateProfileValidator.validate(profile, certificate)
+        assertTrue(constraintEvaluation.isMet(), "digitalSignature + nonRepudiation should be accepted: $constraintEvaluation")
+    }
 }
