@@ -32,7 +32,15 @@ public fun wrpAccessCertificateProfile(
 ): CertificateProfile = certificateProfile {
     // Basic certificate requirements
     endEntity()
-    keyUsageDigitalSignature()
+    // TS 119 411-8 GEN-6.6.1-01 -> EN 319 411-1 6.6.1 -> EN 319 412-3 LEG-4.3.1-3 / EN 319 412-2 NAT-4.3.2-2:
+    // one of Type A, B or F (EN 319 412-2 table 1); Type A (nonRepudiation) is recommended for legal persons
+    // (LEG-4.3.1-4). Type C is not applicable to WRPACs.
+    keyUsageOneOf(
+        KeyUsageSetting.TYPE_A,
+        KeyUsageSetting.TYPE_B,
+        KeyUsageSetting.TYPE_F_KEY_ENCIPHERMENT,
+        KeyUsageSetting.TYPE_F_KEY_AGREEMENT,
+    )
     wrpacExplicitExtensionCriticality()
     validAt(at)
     policyOneOf(NCP_N_EUDIWRP, NCP_L_EUDIWRP, QCP_N_EUDIWRP, QCP_L_EUDIWRP)

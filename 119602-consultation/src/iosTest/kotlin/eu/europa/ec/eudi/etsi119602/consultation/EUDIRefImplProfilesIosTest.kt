@@ -25,8 +25,7 @@ import eu.europa.ec.eudi.etsi1196x2.consultation.toNSData
 import kotlinx.coroutines.test.runTest
 import platform.Foundation.NSData
 import kotlin.io.encoding.Base64
-import kotlin.test.Test
-import kotlin.test.fail
+import kotlin.test.*
 
 class EUDIRefImplProfilesIosTest {
 
@@ -42,10 +41,20 @@ class EUDIRefImplProfilesIosTest {
         "does not contain any QCType",
     )
 
+    // Fixture carries keyUsage Type C (digitalSignature only), which the WRPAC profile intentionally
+    // rejects (Types A/B/F only, per EN 319 412-3 LEG-4.3.1-3 / EN 319 412-2 NAT-4.3.2-2).
+    // Re-enable once replaced with a reference implementation certificate carrying a compliant
+    // keyUsage (Issue #232).
     @Test
+    @Ignore
     fun testIssuerAccessCertificate() = wrpAccessCertificateProfile().testCertificate(EUDIRefImplEnvTestFixtures.issuerAccessCertificate)
 
+    // Fixture carries keyUsage Type C (digitalSignature only), which the WRPAC profile intentionally
+    // rejects (Types A/B/F only, per EN 319 412-3 LEG-4.3.1-3 / EN 319 412-2 NAT-4.3.2-2).
+    // Re-enable once replaced with a reference implementation certificate carrying a compliant
+    // keyUsage (Issue #232).
     @Test
+    @Ignore
     fun testVerifierAccessCertificate() = wrpAccessCertificateProfile().testCertificate(EUDIRefImplEnvTestFixtures.verifierAccessCertificate)
 
     // Runs the profile evaluation via the iOS validator (CertificateProfileValidatorIos →

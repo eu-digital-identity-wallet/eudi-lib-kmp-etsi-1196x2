@@ -73,6 +73,27 @@ public fun ProfileBuilder.mandatoryKeyUsage(
 }
 
 /**
+ * The key usage extension shall be present and its value shall match exactly one of the given
+ * [settings] (no extra bits).
+ */
+public fun ProfileBuilder.keyUsageOneOf(vararg settings: KeyUsageSetting) {
+    require(settings.isNotEmpty()) { "At least one key usage setting is required" }
+    keyUsage { keyUsage ->
+        CertificateConstraintEvaluation {
+            if (keyUsage == null) {
+                add(CertificateConstraintsEvaluations.certificateDoesNotContainKeyUsage)
+            } else if (settings.none { keyUsage == it.bits }) {
+                add(
+                    CertificateConstraintViolation(
+                        "Certificate keyUsage must be exactly one of: ${settings.joinToString { it.description }}",
+                    ),
+                )
+            }
+        }
+    }
+}
+
+/**
  * The key usage extension shall be present and shall contain one (and only one) of the key usage
  * settings Type A, Type B, Type C, or Type F defined in table 1 of ETSI EN 319 412-2:
  *
@@ -82,49 +103,14 @@ public fun ProfileBuilder.mandatoryKeyUsage(
  * - Type F: nonRepudiation + digitalSignature + keyEncipherment or keyAgreement
  */
 public fun ProfileBuilder.keyUsageOneOfETSI319412Types() {
-    keyUsage { keyUsage ->
-        CertificateConstraintEvaluation {
-            if (keyUsage == null) {
-                add(CertificateConstraintsEvaluations.certificateDoesNotContainKeyUsage)
-            } else {
-                val isOneOfAllowedTypes =
-                    keyUsage.matchesExactly(nonRepudiation = true) || // Type A
-                        keyUsage.matchesExactly(nonRepudiation = true, digitalSignature = true) || // Type B
-                        keyUsage.matchesExactly(digitalSignature = true) || // Type C
-                        keyUsage.matchesExactly(nonRepudiation = true, digitalSignature = true, keyEncipherment = true) || // Type F
-                        keyUsage.matchesExactly(nonRepudiation = true, digitalSignature = true, keyAgreement = true) // Type F
-                if (!isOneOfAllowedTypes) {
-                    add(
-                        CertificateConstraintViolation(
-                            "Certificate keyUsage must contain one (and only one) of the key usage settings " +
-                                "Type A, Type B, Type C or Type F (ETSI EN 319 412-2 table 1)",
-                        ),
-                    )
-                }
-            }
-        }
-    }
+    keyUsageOneOf(
+        KeyUsageSetting.TYPE_A,
+        KeyUsageSetting.TYPE_B,
+        KeyUsageSetting.TYPE_C,
+        KeyUsageSetting.TYPE_F_KEY_ENCIPHERMENT,
+        KeyUsageSetting.TYPE_F_KEY_AGREEMENT,
+    )
 }
-
-private fun KeyUsageBits.matchesExactly(
-    digitalSignature: Boolean = false,
-    nonRepudiation: Boolean = false,
-    keyEncipherment: Boolean = false,
-    dataEncipherment: Boolean = false,
-    keyAgreement: Boolean = false,
-    keyCertSign: Boolean = false,
-    crlSign: Boolean = false,
-    encipherOnly: Boolean = false,
-    decipherOnly: Boolean = false,
-): Boolean = this.digitalSignature == digitalSignature &&
-    this.nonRepudiation == nonRepudiation &&
-    this.keyEncipherment == keyEncipherment &&
-    this.dataEncipherment == dataEncipherment &&
-    this.keyAgreement == keyAgreement &&
-    this.keyCertSign == keyCertSign &&
-    this.crlSign == crlSign &&
-    this.encipherOnly == encipherOnly &&
-    this.decipherOnly == decipherOnly
 
 //
 // Validity Period
