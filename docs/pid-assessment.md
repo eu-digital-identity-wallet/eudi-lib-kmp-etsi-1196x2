@@ -19,7 +19,7 @@ The `pidSigningCertificateProfile` function in `EUPIDProviderCertificate.kt` has
 - ✅ Issuer DN validation (per ETSI TS 119 412-6 PID-4.2-01: legal person vs natural person)
 - ✅ Subject DN validation (per ETSI TS 119 412-6 PID-4.3-01, PID-4.3-02: legal person vs natural person)
 - ✅ Subject Key Identifier extension validation implemented (PID-4.4.2-01)
-- ✅ Extension criticality control validated (PID-4.1-02: only keyUsage and basicConstraints may be critical)
+- ✅ Extension criticality control validated (PID-4.1-02: basicConstraints, keyUsage, extendedKeyUsage, subjectAltName and certificatePolicies may be critical or non-critical; all other extensions must be non-critical)
 - ⚠️ **Enhancement Opportunity**: Signature algorithm validation (per TS 119 312, advisory requirement)
 
 ---
@@ -43,8 +43,14 @@ public fun pidSigningCertificateProfile(at: Instant? = null): CertificateProfile
     // X.509 v3 required (for extensions)
     version3()
     endEntity()
-    mandatoryQcStatement(qcType = ETSI119412Part6.ID_ETSI_QCT_PID, requireCompliance = true)
-    keyUsageOneOfETSI319412Types()
+    mandatoryQcType(innerIdentifier = ETSI119412Part6.ID_ETSI_QCT_PID)
+    keyUsageOneOf(
+        KeyUsageSetting.TYPE_A,
+        KeyUsageSetting.TYPE_B,
+        KeyUsageSetting.TYPE_C,
+        KeyUsageSetting.TYPE_F_KEY_ENCIPHERMENT,
+        KeyUsageSetting.TYPE_F_KEY_AGREEMENT,
+    )
     pidProviderExplicitExtensionCriticality()
 
     validAt(at)
@@ -75,13 +81,18 @@ public fun pidSigningCertificateProfile(at: Instant? = null): CertificateProfile
  * ETSI TS 119 412-6, PID-4.1-02
  */
 internal fun ProfileBuilder.pidProviderExplicitExtensionCriticality() {
-    fun basicConstraintOrKeyUsage(oid: String) =
-        oid == RFC5280.EXT_BASIC_CONSTRAINTS || oid == RFC5280.EXT_KEY_USAGE
-    extensionCriticality(mustBeCritical = true) { oid ->
-        basicConstraintOrKeyUsage(oid)
-    }
+    @Suppress("DuplicatedCode")
+    fun rfc5280AllowsEitherCriticality(oid: String) = oid == RFC5280.EXT_BASIC_CONSTRAINTS ||
+        oid == RFC5280.EXT_KEY_USAGE ||
+        oid == RFC5280.EXT_EXTENDED_KEY_USAGE ||
+        oid == RFC5280.EXT_SUBJECT_ALT_NAME ||
+        oid == RFC5280.EXT_CERTIFICATE_POLICIES
+    // basicConstraints, keyUsage, extendedKeyUsage, subjectAltName and certificatePolicies may be critical or
+    // non-critical in an end-entity certificate: RFC 5280 recommends a critical keyUsage (§4.2.1.3), and allows
+    // either criticality for basicConstraints (§4.2.1.9), extendedKeyUsage (§4.2.1.12), subjectAltName (§4.2.1.6)
+    // and certificatePolicies (§4.2.1.4).
     extensionCriticality(mustBeCritical = false) { oid ->
-        !basicConstraintOrKeyUsage(oid)
+        !rfc5280AllowsEitherCriticality(oid)
     }
 }
 
@@ -112,16 +123,36 @@ internal fun ProfileBuilder.pidProviderIssuerAndSubject() {
 
         if (isSelfSigned) {
             check(issuer == subject) { "Self-signed certificate must have the same issuer and subject" }
-            validateLegalOrNaturalPerson("Subject", subject)
+            validateSubjectLegalOrNaturalPerson(subject)
         } else {
             fun CertificateConstraintEvaluation.vs() = when (this) {
                 CertificateConstraintEvaluation.Met -> emptyList()
                 is CertificateConstraintEvaluation.Violated -> violations
             }
             CertificateConstraintEvaluation {
-                addAll(validateLegalOrNaturalPerson("Issuer", issuer).vs())
-                addAll(validateLegalOrNaturalPerson("Subject", subject).vs())
+                addAll(validateIssuerLegalOrNaturalPerson(issuer).vs())
+                addAll(validateSubjectLegalOrNaturalPerson(subject).vs())
             }
+        }
+    }
+}
+
+/**
+ * ETSI TS 119 412-6, PID-4.2-01
+ */
+internal fun validateIssuerLegalOrNaturalPerson(dn: DistinguishedName?): CertificateConstraintEvaluation {
+    val attribute = "Issuer"
+    return if (dn == null) {
+        CertificateConstraintEvaluation(listOf(CertificateConstraintsEvaluations.missingDN(attribute)))
+    } else {
+        // organization is required for legal persons
+        val isLegalPerson = dn[DistinguishedName.X500OIDs.ORGANIZATION] != null
+        if (isLegalPerson) {
+            // organizationIdentifier is conditionally mandatory for issuer DNs
+            // (EN 319 412-2 GEN-4.2.3.1-3) and therefore not enforced here.
+            CertificateConstraintsEvaluations.legalPersonIssuerDN(dn)
+        } else {
+            CertificateConstraintsEvaluations.naturalPersonDN(attribute, dn)
         }
     }
 }
@@ -129,18 +160,22 @@ internal fun ProfileBuilder.pidProviderIssuerAndSubject() {
 /**
  * ETSI TS 119 412-6, PID-4.3-01, PID-4.3-02
  */
-internal fun validateLegalOrNaturalPerson(attribute: String, dn: DistinguishedName?): CertificateConstraintEvaluation =
-    if (dn == null) {
+internal fun validateSubjectLegalOrNaturalPerson(dn: DistinguishedName?): CertificateConstraintEvaluation {
+    val attribute = "Subject"
+    return if (dn == null) {
         CertificateConstraintEvaluation(listOf(CertificateConstraintsEvaluations.missingDN(attribute)))
     } else {
-        // organization identifier is required for legal persons
-        val isLegalPerson = dn[DistinguishedName.X500OIDs.ORG_IDENTIFIER] != null
+        // organization is required for legal persons
+        val isLegalPerson = dn[DistinguishedName.X500OIDs.ORGANIZATION] != null
         if (isLegalPerson) {
-            CertificateConstraintsEvaluations.legalPersonDN(attribute, dn)
+            // organizationIdentifier is unconditionally mandatory for subject DNs
+            // (EN 319 412-3 LEG-4.2.1-2).
+            CertificateConstraintsEvaluations.legalPersonSubjectDN(dn)
         } else {
             CertificateConstraintsEvaluations.naturalPersonDN(attribute, dn)
         }
     }
+}
 ```
 
 ### Validated Requirements ✓
@@ -149,13 +184,13 @@ internal fun validateLegalOrNaturalPerson(attribute: String, dn: DistinguishedNa
 |-------------------------------------|-------------------------|----------------------------------------------------------|--------|
 | X.509 v3 certificate                | RFC 5280                | `version3()`                                             | ✅      |
 | End-entity certificate (cA=FALSE)   | TS 119 412-6 PID-4.1-01 | `endEntity()`                                            | ✅      |
-| Key Usage: types A/B/C/F            | TS 119 412-6 PID-4.4.1-01 | `keyUsageOneOfETSI319412Types()`                         | ✅      |
-| Key Usage criticality               | RFC 5280 4.2.1.3        | `keyUsageOneOfETSI319412Types()` (validates critical flag) | ✅    |
+| Key Usage: types A/B/C/F            | TS 119 412-6 PID-4.4.1-01 | `keyUsageOneOf(TYPE_A, TYPE_B, TYPE_C, TYPE_F_…)`         | ✅      |
+| Key Usage criticality               | RFC 5280 4.2.1.3        | `pidProviderExplicitExtensionCriticality()`               | ✅      |
 | Validity at time of use             | TS 119 412-6 PID-4.1-01 | `validAt(at)`                                            | ✅      |
-| QCStatement: id-etsi-qct-pid        | TS 119 412-6 PID-4.5-01 | `mandatoryQcStatement(qcType = ID_ETSI_QCT_PID, requireCompliance = true)` | ✅      |
+| QCStatement: id-etsi-qct-pid        | TS 119 412-6 PID-4.5-01 | `mandatoryQcType(innerIdentifier = ID_ETSI_QCT_PID)`                      | ✅      |
 | Certificate Policy presence         | EN 319 412-2 §4.3.3     | `policyIsPresent()`                                      | ✅      |
 | AIA for CA-issued certificates      | TS 119 412-6 PID-4.4.3-01 | `authorityInformationAccessIfCAIssued()`                 | ✅      |
-| QCStatement compliance flag         | EN 319 412-5            | `requireCompliance = true`                               | ✅      |
+| QCStatement compliance flag         | EN 319 412-5            |  (not validated)                                        | ⚠️      |
 | Serial number (positive integer)    | RFC 5280 4.1.2.2        | `positiveSerialNumber()`                                 | ✅      |
 | Public key (RSA 2048+/EC 256+)      | TS 119 312              | `publicKey(options = ...)`                               | ✅      |
 | Issuer DN (legal/natural person)    | TS 119 412-6 PID-4.2-01 | `pidProviderIssuerAndSubject()`                          | ✅      |
@@ -168,7 +203,9 @@ internal fun validateLegalOrNaturalPerson(attribute: String, dn: DistinguishedNa
 | Requirement                       | ETSI Reference                        | Status | Gap Details                                           |
 |-----------------------------------|---------------------------------------|--------|-------------------------------------------------------|
 | **Extensions**                    |
-| extension criticality control     | TS 119 412-6 PID-4.1-02              | ✅      | Implemented: only keyUsage and basicConstraints may be critical |
+| extension criticality control     | TS 119 412-6 PID-4.1-02              | ✅      | Implemented: basicConstraints, keyUsage, extendedKeyUsage, subjectAltName and certificatePolicies may be critical or non-critical; all other extensions must be non-critical |
+| **QCStatement**                   |
+| QCStatement compliance flag       | EN 319 412-5                        | ⚠️      | `mandatoryQcType` only checks presence of QC Type `id-etsi-qct-pid`; the EN 319 412-5 compliance flag is not validated |
 | **Conditional Logic**             |
 | Self-signed certificate handling  | TS 119 412-6 PID-4.2-01              | ✅      | Explicitly handled in `issuerAndSubjectForPIDProvider` |
 | **Signature Algorithm**           |
@@ -198,8 +235,8 @@ internal fun validateLegalOrNaturalPerson(attribute: String, dn: DistinguishedNa
 | subjectKeyIdentifier              | M              | NC          | ✅        | Presence validated (PID-4.4.2-01)               |
 | AuthorityInfoAccess               | M(C)           | NC          | ✅        | Conditional (not self-signed)                  |
 | CertificatePolicies               | M              | NC          | ✅        | Presence validated (TSP-defined OIDs)          |
-| qcStatements (id-etsi-qct-pid)    | M(C)           | NC          | ✅        | Fully validated with compliance flag           |
-| extension criticality             | Restricted     | N/A         | ✅        | PID-4.1-02: only keyUsage and basicConstraints may be critical |
+| qcStatements (id-etsi-qct-pid)    | M(C)           | NC          | ✅        | Presence of QC Type `id-etsi-qct-pid` validated; compliance flag not validated |
+| extension criticality             | Restricted     | N/A         | ✅        | PID-4.1-02: basicConstraints, keyUsage, extendedKeyUsage, subjectAltName and certificatePolicies may be critical or non-critical; all other extensions must be non-critical |
 
 ### Subject Naming (EN 319 412-2/3 per TS 119 412-6 PID-4.3)
 
@@ -230,7 +267,7 @@ internal fun validateLegalOrNaturalPerson(attribute: String, dn: DistinguishedNa
 
 **Breakdown by Implementation Status:**
 
-- ✅ **Fully Implemented (23 requirements)**: X.509 v3 certificate, end-entity certificate type, keyUsage types A/B/C/F (PID-4.4.1-01), keyUsage criticality, validity period, QCStatement (id-etsi-qct-pid) with compliance flag, certificate policies presence, AIA for CA-issued certificates, serial number validation, public key algorithm/size (RSA 2048+, EC 256+, ECDSA 256+), issuer DN validation (legal/natural person per PID-4.2-01), subject DN validation (legal/natural person per PID-4.3-01/02), specific subject naming attributes (countryName, commonName, serialNumber, name choice, organizationName, organizationIdentifier), self-signed certificate handling, subject key identifier validation, and extension criticality control (only keyUsage and basicConstraints may be critical per PID-4.1-02).
+- ✅ **Fully Implemented (23 requirements)**: X.509 v3 certificate, end-entity certificate type, keyUsage types A/B/C/F (PID-4.4.1-01), keyUsage criticality, validity period, QCStatement (id-etsi-qct-pid) presence, certificate policies presence, AIA for CA-issued certificates, serial number validation, public key algorithm/size (RSA 2048+, EC 256+, ECDSA 256+), issuer DN validation (legal/natural person per PID-4.2-01), subject DN validation (legal/natural person per PID-4.3-01/02), specific subject naming attributes (countryName, commonName, serialNumber, name choice, organizationName, organizationIdentifier), self-signed certificate handling, subject key identifier validation, and extension criticality control (basicConstraints, keyUsage, extendedKeyUsage, subjectAltName and certificatePolicies may be critical or non-critical; all other extensions must be non-critical per PID-4.1-02).
 
 - ⚠️ **Enhancement Opportunity (1 recommendation)**: Signature algorithm validation per EN 319 412-1 GEN-4.2.2-1 (advisory requirement - "should" not "shall"). Adding this validation would align with TS 119 312 best practices but is NOT required for ETSI compliance.
 
@@ -242,7 +279,7 @@ internal fun validateLegalOrNaturalPerson(attribute: String, dn: DistinguishedNa
 
 1. **QCStatement Validation**: The implementation correctly validates the mandatory QCStatement for PID provider certificates per **TS 119 412-6 PID-4.5-01**:
    - Uses the correct OID: `0.4.0.194126.1.1` (id-etsi-qct-pid)
-   - Requires compliance flag (`requireCompliance = true`)
+   - Validates presence of the QC Type; the EN 319 412-5 compliance flag is not validated
 
 2. **End-Entity Certificate Type**: Correctly validates that the certificate is an end-entity certificate (cA=FALSE) per **TS 119 412-6 PID-4.1-01**.
 
@@ -263,17 +300,17 @@ internal fun validateLegalOrNaturalPerson(attribute: String, dn: DistinguishedNa
 
 9. **Issuer DN Validation**: Validates issuer DN attributes per **ETSI TS 119 412-6 PID-4.2-01**:
    - Explicitly handles self-signed certificates in `pidProviderIssuerAndSubject`
-   - Detects legal person vs natural person by presence of `organizationIdentifier`
-   - Legal person issuers: validates countryName, organizationName, organizationIdentifier, commonName
+   - Detects legal person vs natural person by presence of `organization`
+   - Legal person issuers: validates countryName, organizationName, commonName; organizationIdentifier is conditionally mandatory and format-checked when present
    - Natural person issuers: validates countryName, givenName/surname, commonName, serialNumber
 
 10. **Subject DN Validation**: Validates subject DN attributes per **ETSI TS 119 412-6 PID-4.3-01 and PID-4.3-02**:
-    - Detects legal person vs natural person by presence of `organizationIdentifier`
+    - Detects legal person vs natural person by presence of `organization`
     - Natural person (PID-4.3-01): validates countryName, commonName, serialNumber, and personal name choice (givenName/surname/pseudonym) per EN 319 412-2 §4.2.4.
-    - Legal person (PID-4.3-02): validates countryName, commonName, organizationName, and organizationIdentifier per EN 319 412-3 §4.2.1.
+    - Legal person (PID-4.3-02): validates countryName, commonName, organizationName, and organizationIdentifier (mandatory, format-checked) per EN 319 412-3 §4.2.1.
 
 11. **Extension Criticality Control**: Validates extension criticality per **TS 119 412-6 PID-4.1-02**:
-    - Only `keyUsage` and `basicConstraints` extensions are allowed to be marked critical
+    - `basicConstraints`, `keyUsage`, `extendedKeyUsage`, `subjectAltName` and `certificatePolicies` may be critical or non-critical
     - All other extensions must be non-critical
 
 ### Enhancement Opportunities

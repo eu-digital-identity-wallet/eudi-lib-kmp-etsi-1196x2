@@ -17,6 +17,7 @@ package eu.europa.ec.eudi.etsi119602.consultation.eu
 
 import eu.europa.ec.eudi.etsi119602.consultation.ETSI119412Part6
 import eu.europa.ec.eudi.etsi1196x2.consultation.certs.CertificateProfile
+import eu.europa.ec.eudi.etsi1196x2.consultation.certs.KeyUsageSetting
 import eu.europa.ec.eudi.etsi1196x2.consultation.certs.ProfileBuilder
 import eu.europa.ec.eudi.etsi1196x2.consultation.certs.PublicKeyAlgorithmOptions
 import eu.europa.ec.eudi.etsi1196x2.consultation.certs.RFC5280
@@ -24,7 +25,7 @@ import eu.europa.ec.eudi.etsi1196x2.consultation.certs.authorityInformationAcces
 import eu.europa.ec.eudi.etsi1196x2.consultation.certs.certificateProfile
 import eu.europa.ec.eudi.etsi1196x2.consultation.certs.endEntity
 import eu.europa.ec.eudi.etsi1196x2.consultation.certs.extensionCriticality
-import eu.europa.ec.eudi.etsi1196x2.consultation.certs.keyUsageOneOfETSI319412Types
+import eu.europa.ec.eudi.etsi1196x2.consultation.certs.keyUsageOneOf
 import eu.europa.ec.eudi.etsi1196x2.consultation.certs.mandatoryQcType
 import eu.europa.ec.eudi.etsi1196x2.consultation.certs.policyIsPresent
 import eu.europa.ec.eudi.etsi1196x2.consultation.certs.positiveSerialNumber
@@ -40,7 +41,13 @@ public fun walletProviderSigningCertificateProfile(at: Instant? = null): Certifi
     mandatoryQcType(innerIdentifier = ETSI119412Part6.ID_ETSI_QCT_WAL)
     // TS 119 412-6, WAL-5.1-01, PID-4.4.1-01: One of Type : A, B, C, F
     // Same as PID Provider
-    keyUsageOneOfETSI319412Types()
+    keyUsageOneOf(
+        KeyUsageSetting.TYPE_A,
+        KeyUsageSetting.TYPE_B,
+        KeyUsageSetting.TYPE_C,
+        KeyUsageSetting.TYPE_F_KEY_ENCIPHERMENT,
+        KeyUsageSetting.TYPE_F_KEY_AGREEMENT,
+    )
     walletProviderExplicitExtensionCriticality()
     validAt(at)
     policyIsPresent()

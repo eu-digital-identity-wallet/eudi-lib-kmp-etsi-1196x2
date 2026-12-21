@@ -25,6 +25,14 @@ import java.security.cert.X509Certificate
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
+private val ETSI_319_412_KEY_USAGE_TYPES = arrayOf(
+    KeyUsageSetting.TYPE_A,
+    KeyUsageSetting.TYPE_B,
+    KeyUsageSetting.TYPE_C,
+    KeyUsageSetting.TYPE_F_KEY_ENCIPHERMENT,
+    KeyUsageSetting.TYPE_F_KEY_AGREEMENT,
+)
+
 class KeyUsageConstraintTest {
 
     private val x500Name = X500Name("CN=Foo")
@@ -60,69 +68,69 @@ class KeyUsageConstraintTest {
         return eeCertHolder.toX509Certificate()
     }
 
-    private suspend fun evaluateKeyUsageOneOfETSI319412Types(
+    private suspend fun evaluateKeyUsageOneOfEtsiTypes(
         certificate: X509Certificate,
     ): CertificateConstraintEvaluation {
-        val profile = certificateProfile { keyUsageOneOfETSI319412Types() }
+        val profile = certificateProfile { keyUsageOneOf(*ETSI_319_412_KEY_USAGE_TYPES) }
         return certificateProfileValidator.validate(profile, certificate)
     }
 
     @Test
-    fun `keyUsageOneOfETSI319412Types should accept Type A (nonRepudiation only)`() = runTest {
+    fun `keyUsageOneOf with ETSI 319 412 types should accept Type A (nonRepudiation only)`() = runTest {
         val certificate = caIssuedEndEntity(KeyUsage(KeyUsage.nonRepudiation))
-        val constraintEvaluation = evaluateKeyUsageOneOfETSI319412Types(certificate)
+        val constraintEvaluation = evaluateKeyUsageOneOfEtsiTypes(certificate)
         assertTrue(constraintEvaluation.isMet(), "Type A should be accepted: $constraintEvaluation")
     }
 
     @Test
-    fun `keyUsageOneOfETSI319412Types should accept Type B (nonRepudiation + digitalSignature)`() = runTest {
+    fun `keyUsageOneOf with ETSI 319 412 types should accept Type B (nonRepudiation + digitalSignature)`() = runTest {
         val certificate = caIssuedEndEntity(KeyUsage(KeyUsage.nonRepudiation or KeyUsage.digitalSignature))
-        val constraintEvaluation = evaluateKeyUsageOneOfETSI319412Types(certificate)
+        val constraintEvaluation = evaluateKeyUsageOneOfEtsiTypes(certificate)
         assertTrue(constraintEvaluation.isMet(), "Type B should be accepted: $constraintEvaluation")
     }
 
     @Test
-    fun `keyUsageOneOfETSI319412Types should accept Type C (digitalSignature only)`() = runTest {
+    fun `keyUsageOneOf with ETSI 319 412 types should accept Type C (digitalSignature only)`() = runTest {
         val certificate = caIssuedEndEntity(KeyUsage(KeyUsage.digitalSignature))
-        val constraintEvaluation = evaluateKeyUsageOneOfETSI319412Types(certificate)
+        val constraintEvaluation = evaluateKeyUsageOneOfEtsiTypes(certificate)
         assertTrue(constraintEvaluation.isMet(), "Type C should be accepted: $constraintEvaluation")
     }
 
     @Test
-    fun `keyUsageOneOfETSI319412Types should accept Type F (nonRepudiation + digitalSignature + keyEncipherment)`() = runTest {
+    fun `keyUsageOneOf with ETSI 319 412 types should accept Type F (nonRepudiation + digitalSignature + keyEncipherment)`() = runTest {
         val certificate = caIssuedEndEntity(KeyUsage(KeyUsage.nonRepudiation or KeyUsage.digitalSignature or KeyUsage.keyEncipherment))
-        val constraintEvaluation = evaluateKeyUsageOneOfETSI319412Types(certificate)
+        val constraintEvaluation = evaluateKeyUsageOneOfEtsiTypes(certificate)
         assertTrue(constraintEvaluation.isMet(), "Type F (keyEncipherment) should be accepted: $constraintEvaluation")
     }
 
     @Test
-    fun `keyUsageOneOfETSI319412Types should accept Type F (nonRepudiation + digitalSignature + keyAgreement)`() = runTest {
+    fun `keyUsageOneOf with ETSI 319 412 types should accept Type F (nonRepudiation + digitalSignature + keyAgreement)`() = runTest {
         val certificate = caIssuedEndEntity(KeyUsage(KeyUsage.nonRepudiation or KeyUsage.digitalSignature or KeyUsage.keyAgreement))
-        val constraintEvaluation = evaluateKeyUsageOneOfETSI319412Types(certificate)
+        val constraintEvaluation = evaluateKeyUsageOneOfEtsiTypes(certificate)
         assertTrue(constraintEvaluation.isMet(), "Type F (keyAgreement) should be accepted: $constraintEvaluation")
     }
 
     @Test
-    fun `keyUsageOneOfETSI319412Types should reject CA keyUsage (keyCertSign + cRLSign)`() = runTest {
+    fun `keyUsageOneOf with ETSI 319 412 types should reject CA keyUsage (keyCertSign + cRLSign)`() = runTest {
         val (_, certHolder) = CertOps.genTrustAnchor("SHA256withECDSA", x500Name)
         val certificate = certHolder.toX509Certificate()
-        val constraintEvaluation = evaluateKeyUsageOneOfETSI319412Types(certificate)
+        val constraintEvaluation = evaluateKeyUsageOneOfEtsiTypes(certificate)
         assertTrue(!constraintEvaluation.isMet())
         assertTrue(constraintEvaluation.violations.any { it.reason.contains("keyUsage", ignoreCase = true) })
     }
 
     @Test
-    fun `keyUsageOneOfETSI319412Types should reject mixed keyUsage (digitalSignature + keyCertSign)`() = runTest {
+    fun `keyUsageOneOf with ETSI 319 412 types should reject mixed keyUsage (digitalSignature + keyCertSign)`() = runTest {
         val certificate = caIssuedEndEntity(KeyUsage(KeyUsage.digitalSignature or KeyUsage.keyCertSign))
-        val constraintEvaluation = evaluateKeyUsageOneOfETSI319412Types(certificate)
+        val constraintEvaluation = evaluateKeyUsageOneOfEtsiTypes(certificate)
         assertTrue(!constraintEvaluation.isMet())
         assertTrue(constraintEvaluation.violations.any { it.reason.contains("keyUsage", ignoreCase = true) })
     }
 
     @Test
-    fun `keyUsageOneOfETSI319412Types should reject certificate without keyUsage extension`() = runTest {
+    fun `keyUsageOneOf with ETSI 319 412 types should reject certificate without keyUsage extension`() = runTest {
         val certificate = caIssuedEndEntity(keyUsage = null)
-        val constraintEvaluation = evaluateKeyUsageOneOfETSI319412Types(certificate)
+        val constraintEvaluation = evaluateKeyUsageOneOfEtsiTypes(certificate)
         assertTrue(!constraintEvaluation.isMet())
         assertTrue(constraintEvaluation.violations.any { it.reason.contains("does not contain keyUsage", ignoreCase = true) })
     }

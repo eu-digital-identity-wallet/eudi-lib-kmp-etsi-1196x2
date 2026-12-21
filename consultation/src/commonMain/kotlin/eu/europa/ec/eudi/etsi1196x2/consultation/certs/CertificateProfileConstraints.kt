@@ -93,25 +93,6 @@ public fun ProfileBuilder.keyUsageOneOf(vararg settings: KeyUsageSetting) {
     }
 }
 
-/**
- * The key usage extension shall be present and shall contain one (and only one) of the key usage
- * settings Type A, Type B, Type C, or Type F defined in table 1 of ETSI EN 319 412-2:
- *
- * - Type A: nonRepudiation
- * - Type B: nonRepudiation + digitalSignature
- * - Type C: digitalSignature
- * - Type F: nonRepudiation + digitalSignature + keyEncipherment or keyAgreement
- */
-public fun ProfileBuilder.keyUsageOneOfETSI319412Types() {
-    keyUsageOneOf(
-        KeyUsageSetting.TYPE_A,
-        KeyUsageSetting.TYPE_B,
-        KeyUsageSetting.TYPE_C,
-        KeyUsageSetting.TYPE_F_KEY_ENCIPHERMENT,
-        KeyUsageSetting.TYPE_F_KEY_AGREEMENT,
-    )
-}
-
 //
 // Validity Period
 //
