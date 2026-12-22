@@ -36,18 +36,18 @@ Define how different attestation types (MDoc, SD-JWT VC) map to your `Verificati
 
 ```kotlin
 val classifications = AttestationClassifications(
-    pids = AttestationIdentifierPredicate.mdocMatching(Regex(".*PID.*")),
-    pubEAAs = AttestationIdentifierPredicate.sdJwtVcMatching(Regex(".*PublicEAA.*"))
+    pids = MDoc("eu.europa.ec.eudi.pid.1").predicate,
+    pubEAAs = AttestationIdentifierPredicate.sdJwtVcMatching(Regex(".*PublicEAA.*", RegexOption.IGNORE_CASE))
 )
 ```
 
 ### 3. Use the High-Level API
 
 ```kotlin
-val isChainTrusted: IsChainTrustedForEUDIW // Implementation of IsChainTrustedForEUDIW
+val isChainTrusted: IsChainTrustedForEUDIW<List<X509Certificate>, TrustAnchor> // an implementation of IsChainTrustedForEUDIW
 
 val isChainTrustedForAttestation = IsChainTrustedForAttestation(
-    isChainTrustedForContext = isChainTrusted, // Implementation of IsChainTrustedForEUDIW
+    isChainTrustedForEUDIW = isChainTrusted,
     classifications = classifications
 )
 val result = isChainTrustedForAttestation.issuance(chain, MDoc("eu.europa.ec.eudi.pid.1"))
@@ -64,13 +64,14 @@ a high-level functional approach.
 
 - `VerificationContext`: A sealed hierarchy representing specific EUDI use cases.
     - `PID`, `PubEAA`, `QEAA`: For credentials.
-    - `WalletInstanceAttestation`, `WalletUnitAttestation`: For wallet-specific attestations.
+    - `WalletProviderAttestation`: For wallet instance and key attestations.
+    - `WalletOrKeyStorageStatus`: For the status lists of wallet instances and key storage.
     - `WalletRelyingPartyRegistrationCertificate`: For Verifier/Issuer certificates.
 - `ValidateCertificateChain`: A functional interface defining the contract for certificate chain validation, with two
   main implementations:
     - `ValidateCertificateChainUsingPKIX`: Performs traditional cryptographic PKIX validation (signature verification,
       path building, etc.)
-    - `ValidateCertificateChainUsingDirectTrust`: Performs direct certificate matching by subject and serial number
+    - `ValidateCertificateChainUsingDirectTrust`: Performs direct certificate matching by comparing the complete (DER-encoded) certificate
 - `IsChainTrustedForEUDIW`: The high-level orchestrator that resolves the correct trust anchors for a given context and
   triggers the validation engine.
 
@@ -162,7 +163,7 @@ The library supports two validation strategies:
 
 - **PKIX-based validation**: Traditional certificate chain validation using cryptographic PKIX algorithms
 - **Direct-trust validation**: Direct certificate matching where the head certificate is compared against trust anchors
-  by subject and serial number
+  by its complete DER encoding
 
 ## Implementation Choices
 
@@ -198,13 +199,22 @@ The consultation module is a **Kotlin Multiplatform (KMP)** module.
 
 Revocation checking is delegated to the platform's PKIX implementation and is **enabled by default** on
 both platforms. A chain whose revocation status cannot be established is reported as `NotTrusted`.
+On iOS, OCSP is checked by `Security.framework`, while CRLs are checked by a `CheckRevocationIos`
+the application supplies, because `Security.framework` never reports a positive response from a CRL.
 
 | Platform      | Mechanism                                                                                                                                   | How to configure                                                                                       |
 |---------------|---------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------|
 | JVM / Android | Whatever the JDK `PKIX` `CertPathValidator` is configured for (OCSP and/or CRL, see `ocsp.enable`, `com.sun.security.enableCRLDP`)          | `ValidateCertificateChainUsingPKIXJvm(customization = { ... })` — e.g. add a `PKIXRevocationChecker`   |
-| iOS           | `Security.framework` (`SecPolicyCreateRevocation`): OCSP (default), CRL, or both with either preferred; a positive response is required     | `ValidateCertificateChainUsingPKIXIos(IosRevocationMethod.CRL)` or a `PKIXConfiguration` instance      |
+| iOS           | OCSP via `Security.framework` (`SecPolicyCreateRevocation`); CRL and mixed methods via a `CheckRevocationIos` supplied by the application; a positive response is required | `ValidateCertificateChainUsingPKIXIos(IosRevocationMethod.CRL, checkCrlRevocation)` or a `PKIXConfiguration` instance |
 
 ```kotlin
+// The application supplies the CRL check, because Security.framework never reports
+// a positive response from a CRL
+val checkCrlRevocation = CheckRevocationIos { certificate, issuer ->
+    // check `certificate` against the CRLs published by `issuer`
+    IosRevocationStatus.Good
+}
+
 //
 // accept whichever of OCSP/CRL the certificate advertises, trying CRL first
 //
@@ -214,7 +224,7 @@ val anyPreferCrl = ValidateCertificateChainUsingPKIXJvm.withRevocationChecker {
   options = EnumSet.of(PKIXRevocationChecker.Option.PREFER_CRLS)
 }
 // iOS
-val anyPreferCrl = ValidateCertificateChainUsingPKIXIos(IosRevocationMethod.ANY_PREFER_CRL)
+val anyPreferCrl = ValidateCertificateChainUsingPKIXIos(IosRevocationMethod.ANY_PREFER_CRL, checkCrlRevocation)
 
 //
 // use CRLs instead of OCSP
@@ -222,10 +232,10 @@ val anyPreferCrl = ValidateCertificateChainUsingPKIXIos(IosRevocationMethod.ANY_
 
 // jvm
 val validator = ValidateCertificateChainUsingPKIXJvm.withRevocationChecker {
-  options = EnumSet.of(PKIXRevocationChecker.Option.NO_FALLBACK) // OSCP is the default
+  options = EnumSet.of(PKIXRevocationChecker.Option.PREFER_CRLS, PKIXRevocationChecker.Option.NO_FALLBACK)
 }
 // iOS
-val validator = ValidateCertificateChainUsingPKIXIos(IosRevocationMethod.CRL)
+val validator = ValidateCertificateChainUsingPKIXIos(IosRevocationMethod.CRL, checkCrlRevocation)
 
 // iOS: disable revocation checking entirely (e.g. offline tests)
 val noRevocation = ValidateCertificateChainUsingPKIXIos(IosRevocationMethod.CRL, isRevocationEnabled = false)
@@ -245,15 +255,18 @@ val anchors = BundledAnchors().apply { wrpac = listOf(wrpacCaDer) }
 val bundledCrl = EudiwIosTrust.usingBundledAnchors(
     anchors = anchors,
     method = BundledAnchorMethod.PKIX,
-    pkix = ValidateCertificateChainUsingPKIXIos(IosRevocationMethod.CRL),
+    pkix = ValidateCertificateChainUsingPKIXIos(IosRevocationMethod.CRL, checkCrlRevocation),
 )
 ```
 
 Swift consumers of the `PKIXBridge` framework use the same options directly:
 
 ```swift
+// The application supplies the CRL checker, because Security.framework never reports
+// a positive response from a CRL
+let crlChecker: PKIXRevocationChecker = MyCrlChecker()
 let config = PKIXConfiguration(isRevocationEnabled: true, revocationMethod: .crl)
-let validator = PKIXValidator(configuration: config)
+let validator = PKIXValidator(configuration: config, crlChecker: crlChecker)
 ```
 
 > [!NOTE]
@@ -266,27 +279,27 @@ let validator = PKIXValidator(configuration: config)
 
 ```kotlin
 // 1. Define your specific trust fetchers
-val nationalIdFetcher = GetTrustAnchors { query ->
+val nationalIdFetcher = GetTrustAnchors<VerificationContext, TrustAnchor> { query ->
     // Logic to fetch anchors from a local Secure Element or Government LOTL
     loadGovernmentRoots()
 }
 
-val universityFetcher = GetTrustAnchors { query ->
+val universityFetcher = GetTrustAnchors<VerificationContext, TrustAnchor> { query ->
     // Logic to fetch anchors from a Sector-Specific University Trust List
     loadEducationRoots()
 }
 
 // 2. Create IsChainTrustedForContext instances
 val isChainTrustedForPID = IsChainTrustedForContext(
-    supportedContexts = setOf(VerificationContext.PID),
+    supportedContexts = setOf<VerificationContext>(VerificationContext.PID),
     getTrustAnchors = nationalIdFetcher,
-    validateCertificateChain = ValidateCertificateChainUsingDirectTrust()
+    validateCertificateChain = ValidateCertificateChainUsingDirectTrustJvm
 )
 
 val isChainTrustedForUniversityDiploma = IsChainTrustedForContext(
-    supportedContexts = setOf(VerificationContext.EAA("UniversityDiploma")),
+    supportedContexts = setOf<VerificationContext>(VerificationContext.EAA("UniversityDiploma")),
     getTrustAnchors = universityFetcher,
-    validateCertificateChain = ValidateCertificateChainUsingDirectTrust()
+    validateCertificateChain = ValidateCertificateChainUsingDirectTrustJvm
 )
 
 // 3. Combine the validators using ComposeChainTrust
@@ -304,10 +317,9 @@ Important: The source returned by `cached()` is `Disposable`. You must manage it
 it is no longer needed to release resources and stop background operations.
 
 ```kotlin
-
 // 1. Define a base trust anchors source
 // and decorate it with caching
-val cachedGetTrustAnchors: GetTrustAnchors<VerificationContext, TrustAnchor> = GetTrustAnchors { ctx ->
+val cachedGetTrustAnchors = GetTrustAnchors<VerificationContext, TrustAnchor> { ctx ->
     // Fetch anchors for the given context
     fetchAnchorsFor(ctx)
 }.cached(
@@ -315,16 +327,14 @@ val cachedGetTrustAnchors: GetTrustAnchors<VerificationContext, TrustAnchor> = G
     expectedQueries = 10
 )
 
-// 3. Use the cached source with IsChainTrustedForContext
+// 2. Use the cached source with IsChainTrustedForContext
 useResources {
   val getTrustAnchors = cachedGetTrustAnchors.bind()
-  val validator = IsChainTrustedForContext(
-    supportedContexts = setOf(VerificationContext.PID),
-    getTrustAnchors = getTrustAnchors,
+  val isChainTrusted = getTrustAnchors.validator(
+    supportedQueries = setOf(VerificationContext.PID),
     validateCertificateChain = ValidateCertificateChainUsingPKIXJvm()
   )
 
-  val isChainTrusted = IsChainTrustedForEUDIW(validator)
   val result = isChainTrusted(chain, VerificationContext.PID)
 }
 ```
