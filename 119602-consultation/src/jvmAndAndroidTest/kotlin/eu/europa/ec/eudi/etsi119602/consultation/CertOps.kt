@@ -105,7 +105,7 @@ object CertOps {
         signerKey: PrivateKey,
         sigAlg: String,
         subject: X500Name,
-        keyUsage: KeyUsage = KeyUsage(KeyUsage.digitalSignature),
+        keyUsage: KeyUsage = KeyUsage(KeyUsage.digitalSignature or KeyUsage.nonRepudiation),
         qcStatements: List<QCStatementInfo>? = null,
         policyOids: List<String>? = null,
         caIssuersUri: String? = null,

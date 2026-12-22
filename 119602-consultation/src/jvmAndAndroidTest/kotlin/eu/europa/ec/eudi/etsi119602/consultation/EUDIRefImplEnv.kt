@@ -142,9 +142,19 @@ class EUDIRefImplEnvTest {
     )
 
     @Test
+    @Ignore(
+        "Fixture carries keyUsage Type C (digitalSignature only), which the WRPAC profile intentionally rejects " +
+            "(Types A/B/F only, per EN 319 412-3 LEG-4.3.1-3 / EN 319 412-2 NAT-4.3.2-2). " +
+            "Re-enable once replaced with a reference-implementation certificate carrying a compliant keyUsage (Issue #232).",
+    )
     fun testIssuerAccessCertificate() = wrpAccessCertificateProfile().testCertificate(EUDIRefImplEnvTestFixtures.issuerAccessCertificate)
 
     @Test
+    @Ignore(
+        "Fixture carries keyUsage Type C (digitalSignature only), which the WRPAC profile intentionally rejects " +
+            "(Types A/B/F only, per EN 319 412-3 LEG-4.3.1-3 / EN 319 412-2 NAT-4.3.2-2). " +
+            "Re-enable once replaced with a reference-implementation certificate carrying a compliant keyUsage (Issue #232).",
+    )
     fun testVerifierAccessCertificate() = wrpAccessCertificateProfile().testCertificate(EUDIRefImplEnvTestFixtures.verifierAccessCertificate)
 
     private fun CertificateProfile.testCertificate(pem: String) = runTest {

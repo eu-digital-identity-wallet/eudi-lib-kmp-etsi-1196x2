@@ -193,6 +193,59 @@ public data class KeyUsageBits(
 )
 
 /**
+ * A single key usage setting: an exact combination of key usage bits that a
+ * certificate's keyUsage extension may carry.
+ *
+ * A certificate satisfies a setting when its keyUsage extension matches the
+ * setting's [bits] exactly (no extra bits).
+ *
+ * @param bits the exact key usage bits the setting allows
+ * @param description human-readable description, rendered in constraint violation messages
+ */
+public data class KeyUsageSetting(
+    val bits: KeyUsageBits,
+    val description: String,
+) {
+    public companion object {
+        /**
+         * ETSI EN 319 412-2 table 1, Type A: nonRepudiation.
+         */
+        public val TYPE_A: KeyUsageSetting =
+            KeyUsageSetting(KeyUsageBits(nonRepudiation = true), "Type A (nonRepudiation)")
+
+        /**
+         * ETSI EN 319 412-2 table 1, Type B: nonRepudiation + digitalSignature.
+         */
+        public val TYPE_B: KeyUsageSetting =
+            KeyUsageSetting(KeyUsageBits(nonRepudiation = true, digitalSignature = true), "Type B (nonRepudiation + digitalSignature)")
+
+        /**
+         * ETSI EN 319 412-2 table 1, Type C: digitalSignature.
+         */
+        public val TYPE_C: KeyUsageSetting =
+            KeyUsageSetting(KeyUsageBits(digitalSignature = true), "Type C (digitalSignature)")
+
+        /**
+         * ETSI EN 319 412-2 table 1, Type F: nonRepudiation + digitalSignature + keyEncipherment.
+         */
+        public val TYPE_F_KEY_ENCIPHERMENT: KeyUsageSetting =
+            KeyUsageSetting(
+                KeyUsageBits(nonRepudiation = true, digitalSignature = true, keyEncipherment = true),
+                "Type F (nonRepudiation + digitalSignature + keyEncipherment)",
+            )
+
+        /**
+         * ETSI EN 319 412-2 table 1, Type F: nonRepudiation + digitalSignature + keyAgreement.
+         */
+        public val TYPE_F_KEY_AGREEMENT: KeyUsageSetting =
+            KeyUsageSetting(
+                KeyUsageBits(nonRepudiation = true, digitalSignature = true, keyAgreement = true),
+                "Type F (nonRepudiation + digitalSignature + keyAgreement)",
+            )
+    }
+}
+
+/**
  * Information about a QCStatement in a certificate (ETSI EN 319 412-5).
  *
  * Two variants:

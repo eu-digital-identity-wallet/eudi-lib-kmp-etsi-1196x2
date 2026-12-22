@@ -30,7 +30,13 @@ public fun pidSigningCertificateProfile(at: Instant? = null): CertificateProfile
     endEntity()
     mandatoryQcType(innerIdentifier = ETSI119412Part6.ID_ETSI_QCT_PID)
     // TS 119 412-6, PID-4.4.1-01:  One of Type : A, B, C, F
-    keyUsageOneOfETSI319412Types()
+    keyUsageOneOf(
+        KeyUsageSetting.TYPE_A,
+        KeyUsageSetting.TYPE_B,
+        KeyUsageSetting.TYPE_C,
+        KeyUsageSetting.TYPE_F_KEY_ENCIPHERMENT,
+        KeyUsageSetting.TYPE_F_KEY_AGREEMENT,
+    )
     pidProviderExplicitExtensionCriticality()
 
     validAt(at)
