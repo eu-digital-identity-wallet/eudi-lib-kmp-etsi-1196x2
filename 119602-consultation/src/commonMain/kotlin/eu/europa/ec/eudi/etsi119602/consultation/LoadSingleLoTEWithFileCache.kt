@@ -67,7 +67,10 @@ import kotlin.time.Instant
  * @param fileStore the file store used for caching
  * @param downloadSingleLoTE optional service to download the LoTE if not in cache or expired
  * @param clock the clock used to determine cache expiration
- * @param fileCacheExpiration the default duration after which a cached LoTE expires if no nextUpdate is present
+ * @param fileCacheExpiration how long a cached LoTE is served without checking for a newer one. A LoTE is never
+ * served past its `nextUpdate`, but `nextUpdate` is only an upper bound: a newer LoTE may be published before it
+ * (ETSI TS 119 602, clause 6.3.15; ETSI TS 119 612, clause 6.1), so the cache entry is considered fresh for
+ * `min(nextUpdate, loadedAt + fileCacheExpiration)`
  * @param ioDispatcher the dispatcher used for I/O operations
  */
 public class LoadSingleLoTEWithFileCache internal constructor(
@@ -217,10 +220,13 @@ public class LoadSingleLoTEWithFileCache internal constructor(
     }
 
     /**
-     * The cache expiration for a LoTE loaded at [loadedAt]: its [nextUpdate] when that is in the
-     * future, otherwise [fileCacheExpiration] after [loadedAt].
+     * The instant until which a LoTE loaded at [loadedAt] is served from the cache without checking for
+     * a newer one: [fileCacheExpiration] after [loadedAt], but never later than its [nextUpdate].
      */
-    private fun expiresAt(loadedAt: Instant, nextUpdate: Instant?): Instant = nextUpdate?.takeIf { it > loadedAt } ?: (loadedAt + fileCacheExpiration)
+    private fun expiresAt(loadedAt: Instant, nextUpdate: Instant?): Instant {
+        val freshUntil = loadedAt + fileCacheExpiration
+        return nextUpdate?.takeIf { it > loadedAt }?.let { minOf(it, freshUntil) } ?: freshUntil
+    }
 
     /**
      * The cache metadata for this LoTE, loaded at [loadedAt], with its
