@@ -48,9 +48,9 @@ Here's the minimal path to `IsChainTrustedForContext`:
 
 ```kotlin
 import eu.europa.ec.eudi.etsi1196x2.consultation.dss.*
-import eu.europa.ec.eudi.etsi1196x2.consultation.IsChainTrustedForContext
 import eu.europa.ec.eudi.etsi1196x2.consultation.VerificationContext
 import eu.europa.ec.eudi.etsi1196x2.consultation.ValidateCertificateChainUsingPKIXJvm
+import eu.europa.ec.eudi.etsi1196x2.consultation.validator
 import kotlin.time.Duration.Companion.hours
 
 // 1. Define your LOTL Source
@@ -70,10 +70,9 @@ val getTrustAnchors = GetTrustAnchorsFromLoTL(
 )
 
 // 3. Map LOTLSource to VerificationContext and create validator
-val isChainTrustedForContext = IsChainTrustedForContext(
-    supportedContexts = setOf(VerificationContext.PID),
-    getTrustAnchors = getTrustAnchors.transform(mapOf(VerificationContext.PID to lotlSource)),
-    validateCertificateChain = ValidateCertificateChainUsingPKIXJvm.Default
+val isChainTrustedForContext = getTrustAnchors.validator(
+    mapOf(VerificationContext.PID to lotlSource),
+    ValidateCertificateChainUsingPKIXJvm.Default
 )
 
 // 4. Use it
@@ -135,18 +134,15 @@ Map each `LOTLSource` to one or more `VerificationContext` values (e.g., `PID`, 
 
 | Scenario              | Approach                                      |
 |-----------------------|-----------------------------------------------|
-| **Single context**    | Direct `transform()` with one context         |
+| **Single context**    | Direct `validator()` with one context         |
 | **Multiple contexts** | Use `ComposeChainTrust` to combine validators |
 
 **Single Context:**
 
 ```kotlin
-val validator = IsChainTrustedForContext(
-    supportedContexts = setOf(VerificationContext.PID),
-    getTrustAnchors = getTrustAnchors.transform(
-        mapOf(VerificationContext.PID to lotlSource)
-    ),
-    validateCertificateChain = ValidateCertificateChainUsingPKIXJvm.Default
+val validator = getTrustAnchors.validator(
+    mapOf(VerificationContext.PID to lotlSource),
+    ValidateCertificateChainUsingPKIXJvm.Default
 )
 ```
 
@@ -154,25 +150,18 @@ val validator = IsChainTrustedForContext(
 
 ```kotlin
 // Create separate validators for each context
-val pidValidator = IsChainTrustedForContext(
-    supportedContexts = setOf(VerificationContext.PID),
-    getTrustAnchors = getTrustAnchors.transform(
-        mapOf(VerificationContext.PID to pidLotlSource)
-    ),
-    validateCertificateChain = ValidateCertificateChainUsingPKIXJvm.Default
+val pidValidator = getTrustAnchors.validator(
+    mapOf<VerificationContext, LOTLSource>(VerificationContext.PID to pidLotlSource),
+    ValidateCertificateChainUsingPKIXJvm.Default
 )
 
-val pubEAAValidator = IsChainTrustedForContext(
-    supportedContexts = setOf(VerificationContext.PubEAA),
-    getTrustAnchors = getTrustAnchors.transform(
-        mapOf(VerificationContext.PubEAA to pubEaaLotlSource)
-    ),
-    validateCertificateChain = ValidateCertificateChainUsingPKIXJvm.Default
+val pubEAAValidator = getTrustAnchors.validator(
+    mapOf<VerificationContext, LOTLSource>(VerificationContext.PubEAA to pubEaaLotlSource),
+    ValidateCertificateChainUsingPKIXJvm.Default
 )
 
-// Combine them
-val trustValidator = ComposeChainTrust.of(pidValidator, pubEAAValidator)
-val isTrusted = IsChainTrustedForEUDIW(trustValidator)
+// Combine them; the combined validator can be called directly
+val isTrusted = ComposeChainTrust.of(pidValidator, pubEAAValidator)
 ```
 
 ---
@@ -201,7 +190,7 @@ val getTrustAnchors = GetTrustAnchorsFromLoTL(
 
 ```kotlin
 
-useResoures {
+useResources {
     val loader = ConcurrentCacheDataLoader(
         httpLoader = NativeHTTPDataLoader(),
         fileCacheExpiration = 24.hours,
@@ -249,7 +238,7 @@ The DSS module supports two validation strategies:
 | Strategy                    | Description                                                                                                           | Use Case                                          |
 |-----------------------------|-----------------------------------------------------------------------------------------------------------------------|---------------------------------------------------|
 | **PKIX-based validation**   | Traditional certificate chain validation using cryptographic PKIX algorithms                                          | Standard X.509 validation with CRL/OCSP           |
-| **Direct-trust validation** | Direct certificate matching where the head certificate is compared against trust anchors by subject and serial number | Simplified validation without revocation checking |
+| **Direct-trust validation** | Direct certificate matching where the head certificate is compared against trust anchors by its complete DER encoding | Simplified validation without revocation checking |
 
 > [!NOTE]
 >
@@ -354,9 +343,9 @@ flowchart TB
 
 ```kotlin
 import eu.europa.ec.eudi.etsi1196x2.consultation.dss.*
-import eu.europa.ec.eudi.etsi1196x2.consultation.IsChainTrustedForContext
 import eu.europa.ec.eudi.etsi1196x2.consultation.VerificationContext
 import eu.europa.ec.eudi.etsi1196x2.consultation.ValidateCertificateChainUsingPKIXJvm
+import eu.europa.ec.eudi.etsi1196x2.consultation.validator
 import kotlin.time.Duration.Companion.hours
 
 // Define LOTL Source for PID
@@ -374,12 +363,9 @@ val getTrustAnchors = GetTrustAnchorsFromLoTL(
 )
 
 // Create validator for PID context
-val isChainTrustedForPid = IsChainTrustedForContext(
-    supportedContexts = setOf(VerificationContext.PID),
-    getTrustAnchors = getTrustAnchors.transform(
-        mapOf(VerificationContext.PID to pidLotl)
-    ),
-    validateCertificateChain = ValidateCertificateChainUsingPKIXJvm.Default
+val isChainTrustedForPid = getTrustAnchors.validator(
+    mapOf(VerificationContext.PID to pidLotl),
+    ValidateCertificateChainUsingPKIXJvm.Default
 )
 
 // Use it
@@ -394,6 +380,7 @@ val result = isChainTrustedForPid(certificateChain, VerificationContext.PID)
 import eu.europa.ec.eudi.etsi1196x2.consultation.dss.*
 import eu.europa.ec.eudi.etsi1196x2.consultation.*
 import eu.europa.ec.eudi.etsi1196x2.consultation.ValidateCertificateChainUsingPKIXJvm
+import eu.europa.ec.eudi.etsi1196x2.consultation.validator
 import kotlin.time.Duration.Companion.hours
 
 // Define LOTL Sources for different contexts
@@ -416,25 +403,18 @@ val getTrustAnchors = GetTrustAnchorsFromLoTL(
 )
 
 // Create separate validators for each context
-val pidValidator = IsChainTrustedForContext(
-    supportedContexts = setOf(VerificationContext.PID),
-    getTrustAnchors = getTrustAnchors.transform(
-        mapOf(VerificationContext.PID to pidLotl)
-    ),
-    validateCertificateChain = ValidateCertificateChainUsingPKIXJvm.Default
+val pidValidator = getTrustAnchors.validator(
+    mapOf<VerificationContext, LOTLSource>(VerificationContext.PID to pidLotl),
+    ValidateCertificateChainUsingPKIXJvm.Default
 )
 
-val pubEAAValidator = IsChainTrustedForContext(
-    supportedContexts = setOf(VerificationContext.PubEAA),
-    getTrustAnchors = getTrustAnchors.transform(
-        mapOf(VerificationContext.PubEAA to pubEaaLotl)
-    ),
-    validateCertificateChain = ValidateCertificateChainUsingPKIXJvm.Default
+val pubEAAValidator = getTrustAnchors.validator(
+    mapOf<VerificationContext, LOTLSource>(VerificationContext.PubEAA to pubEaaLotl),
+    ValidateCertificateChainUsingPKIXJvm.Default
 )
 
-// Combine validators
-val trustValidator = ComposeChainTrust.of(pidValidator, pubEAAValidator)
-val isTrusted = IsChainTrustedForEUDIW(trustValidator)
+// Combine validators; the combined validator can be called directly
+val isTrusted = ComposeChainTrust.of(pidValidator, pubEAAValidator)
 
 // Use it
 val pidResult = isTrusted(pidChain, VerificationContext.PID)
@@ -459,7 +439,7 @@ val lotlSource = LOTLSource().apply {
     // Configure predicates...
 }
 
-useResoures {
+useResources {
     // 1. Create thread-safe loader with dual-layer caching
     val loader = ConcurrentCacheDataLoader(
         httpLoader = NativeHTTPDataLoader(),
@@ -477,12 +457,9 @@ useResoures {
     val cachedGetTrustAnchors = getTrustAnchors.cached(ttl = 10.minutes, expectedQueries = 100,).bind()
 
     // 5. Create validator with cached GetTrustAnchors
-    val isChainTrustedForContext = IsChainTrustedForContext(
-        supportedContexts = setOf(VerificationContext.PID),
-        getTrustAnchors = cachedGetTrustAnchors.transform(
-            mapOf(VerificationContext.PID to lotlSource)
-        ),
-        validateCertificateChain = ValidateCertificateChainUsingPKIXJvm.Default
+    val isChainTrustedForContext = cachedGetTrustAnchors.validator(
+        mapOf(VerificationContext.PID to lotlSource),
+        ValidateCertificateChainUsingPKIXJvm.Default
     )
 
     // 6. Handle concurrent validation requests efficiently

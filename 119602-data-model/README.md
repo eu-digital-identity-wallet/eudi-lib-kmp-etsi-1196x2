@@ -27,17 +27,22 @@ import kotlinx.serialization.json.Json
 val json = """
 {
   "ListAndSchemeInformation": {
-    "LoTEVersionIdentifier": "1.1.1",
+    "LoTEVersionIdentifier": 1,
     "LoTESequenceNumber": 1,
-    "LoTEType": "http://uri.etsi.org/19602/LoTEType",
+    "LoTEType": "http://uri.etsi.org/19602/LoTEType/EUPIDProvidersList",
     "SchemeOperatorName": [{"lang": "en", "value": "Example Operator"}],
+    "SchemeOperatorAddress": {
+      "SchemeOperatorPostalAddress": [{"lang": "en", "StreetAddress": "Example St", "Locality": "Brussels", "Country": "BE"}],
+      "SchemeOperatorElectronicAddress": [{"lang": "en", "uriValue": "https://example.com"}]
+    },
     "SchemeName": [{"lang": "en", "value": "Example Scheme"}],
     "SchemeInformationURI": [{"lang": "en", "uriValue": "https://example.com/scheme"}],
-    "StatusDeterminationApproach": "http://uri.etsi.org/19602/StatusDetn/EU",
-    "SchemeTypeCommunityRules": ["http://uri.etsi.org/19602/schemerules/EU"],
+    "StatusDeterminationApproach": "http://uri.etsi.org/19602/PIDProvidersList/StatusDetn/EU",
+    "SchemeTypeCommunityRules": [{"lang": "en", "uriValue": "http://uri.etsi.org/19602/PIDProviders/schemerules/EU"}],
     "SchemeTerritory": "EU",
+    "PolicyOrLegalNotice": [{"LoTEPolicy": {"lang": "en", "uriValue": "https://example.com/policy"}}],
     "ListIssueDateTime": "2024-01-01T00:00:00Z",
-    "NextUpdate": {"dateTime": "2025-01-01T00:00:00Z"}
+    "NextUpdate": "2025-01-01T00:00:00Z"
   },
   "TrustedEntitiesList": [
     {
@@ -54,7 +59,7 @@ val json = """
           "ServiceInformation": {
             "ServiceName": [{"lang": "en", "value": "PID Issuance"}],
             "ServiceDigitalIdentity": {
-              "X509Certificates": [{"encoding": "base64", "val": "MIID..."}]
+              "X509Certificates": [{"encoding": "http://uri.etsi.org/19602/pkiObEncoding/base64", "val": "MIIDLTCCAtKgAwIBAgISESEFJUbpBJovlg7lg3Eb5YTCMAoGCCqGSM49BAMCMIGiMQswCQYDVQQGEwJGUjEwMC4GA1UECgwnQWdlbmNlIE5hdGlvbmFsZSBkZXMgVGl0cmVzIFPDqWN1cmlzw6lzMRcwFQYDVQQLDA4wMDAyIDEzMDAwMzI2MjE8MDoGA1UEAwwzQXV0b3JpdMOpIGRlIENlcnRpZmljYXRpb24gRnJhbmNlIEF0dGVzdGF0aW9ucyBJQUNBMQowCAYDVQQFEwExMB4XDTI1MTAxNzAwMDAwMFoXDTM0MTAxNzAwMDAwMFowgaIxCzAJBgNVBAYTAkZSMTAwLgYDVQQKDCdBZ2VuY2UgTmF0aW9uYWxlIGRlcyBUaXRyZXMgU8OpY3VyaXPDqXMxFzAVBgNVBAsMDjAwMDIgMTMwMDAzMjYyMTwwOgYDVQQDDDNBdXRvcml0w6kgZGUgQ2VydGlmaWNhdGlvbiBGcmFuY2UgQXR0ZXN0YXRpb25zIElBQ0ExCjAIBgNVBAUTATEwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASa4ZI0w4Mn4FW6kYdKPUlYYgVbwFf1A6lBDnurRsoPJxM3+dVupbkGl9O+QnJ36wc8ngoXE3oH1hP11flDmWsIo4HlMIHiMA4GA1UdDwEB/wQEAwIBBjASBgNVHRMBAf8ECDAGAQH/AgEAMDAGA1UdEgQpMCeBJWZyYW5jZS1hdHRlc3RhdGlvbnNAaW50ZXJpZXVyLmdvdXYuZnIwSgYDVR0fBEMwQTA/oD2gO4Y5aHR0cDovL2NybC5hbnRzLmdvdXYuZnIvYWNfZnJhbmNlX2F0dGVzdGF0aW9uc19pYWNhXzEuY3JsMB0GA1UdDgQWBBT/dscZoX+tou0+F2dDsFrTPfsMpzAfBgNVHSMEGDAWgBT/dscZoX+tou0+F2dDsFrTPfsMpzAKBggqhkjOPQQDAgNJADBGAiEAmMD8Kpgnctmx12gCBYrj98knoKDSPlO5SucThy1EEqwCIQDsYM80Ere4Yw0fHNJQQHl6D1rAITDV3qFKP62Uq7xtsQ=="}]
             },
             "ServiceTypeIdentifier": "http://uri.etsi.org/19602/SvcType/PID/Issuance",
             "ServiceStatus": "http://uri.etsi.org/19602/Status/granted"
@@ -70,7 +75,7 @@ val jsonFormat = Json { ignoreUnknownKeys = true }
 val lote = jsonFormat.decodeFromString<ListOfTrustedEntities>(json)
 
 // Access LoTE data
-println("LoTE Version: ${lote.schemeInformation.loteVersionIdentifier}")
+println("LoTE Version: ${lote.schemeInformation.versionIdentifier}")
 println("Trusted Entities: ${lote.entities?.size}")
 ```
 
@@ -79,23 +84,29 @@ println("Trusted Entities: ${lote.entities?.size}")
 ```kotlin
 import eu.europa.ec.eudi.etsi119602.datamodel.*
 import kotlinx.serialization.json.Json
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.days
 
 // Create LoTE structure
-val schemeInfo = ListAndSchemeInformation(
-    loteVersionIdentifier = ETSI19602.LOTE_VERSION,
-    loteSequenceNumber = ETSI19602.INITIAL_SEQUENCE_NUMBER,
-    loteType = URI(ETSI19602.LOTE_TYPE_URI),
-    schemeOperatorName = listOf(MultilanguageString("en", "Example Operator")),
-    schemeName = listOf(MultilanguageString("en", "Example Scheme")),
-    schemeInformationURI = listOf(MultiLanguageURI("en", URI("https://example.com/scheme"))),
-    statusDeterminationApproach = URI(ETSI19602.EU_PID_PROVIDERS_STATUS_DETERMINATION_APPROACH),
-    schemeTypeCommunityRules = listOf(URI(ETSI19602.EU_PID_PROVIDERS_SCHEME_COMMUNITY_RULES)),
-    schemeTerritory = CountryCode("EU"),
-    listIssueDateTime = LoTEDateTime.now(),
-    nextUpdate = NextUpdate(dateTime = LoTEDateTime.now().plusDays(365))
+val now = Clock.System.now()
+val schemeInfo = ListAndSchemeInformation.explicit(
+    type = Uri(ETSI19602.EU_PID_PROVIDERS_LOTE),
+    schemeOperatorName = listOf(MultilanguageString.en("Example Operator")),
+    schemeOperatorAddress = SchemeOperatorAddress(
+        postalAddresses = listOf(PostalAddress(Language.ENGLISH, streetAddress = "Example St", locality = "Brussels", country = CountryCode.iso3166("BE"))),
+        electronicAddresses = listOf(MultiLanguageURI.en(Uri("https://example.com")))
+    ),
+    schemeName = listOf(MultilanguageString.en("Example Scheme")),
+    schemeInformationURI = listOf(MultiLanguageURI.en(Uri("https://example.com/scheme"))),
+    statusDeterminationApproach = Uri(ETSI19602.EU_PID_PROVIDERS_STATUS_DETERMINATION_APPROACH),
+    schemeTypeCommunityRules = listOf(MultiLanguageURI.en(Uri(ETSI19602.EU_PID_PROVIDERS_SCHEME_COMMUNITY_RULES))),
+    schemeTerritory = CountryCode.EU,
+    policyOrLegalNotice = listOf(PolicyOrLegalNotice.Policy(MultiLanguageURI.en(Uri("https://example.com/policy")))),
+    listIssueDateTime = now,
+    nextUpdate = now.plus(365.days)
 )
 
-val lote = ListOfTrustedEntities(schemeInformation = schemeInfo, entities = emptyList())
+val lote = ListOfTrustedEntities(schemeInformation = schemeInfo)
 
 // Serialize to JSON
 val jsonFormat = Json { prettyPrint = true }
@@ -109,15 +120,18 @@ val json = jsonFormat.encodeToString(ListOfTrustedEntities.serializer(), lote)
 The module implements the complete ETSI TS 119 602 data model:
 
 ### 📋 **ListAndSchemeInformation**
-Metadata about the LoTE document:
-- `loteVersionIdentifier`: Version of the LoTE specification
-- `loteSequenceNumber`: Sequence number for versioning
-- `loteType`: Type identifier for the LoTE
+Metadata about the LoTE document. The constructor is internal; use the `implicit(...)` or `explicit(...)`
+factory methods:
+- `versionIdentifier`: Version of the LoTE specification (always `ETSI19602.LOTE_VERSION`)
+- `sequenceNumber`: Sequence number for versioning
+- `type`: Type identifier for the LoTE
 - `schemeOperatorName`: Name of the scheme operator
+- `schemeOperatorAddress`: Postal and electronic addresses of the scheme operator
 - `schemeInformationURI`: URI to scheme information
 - `statusDeterminationApproach`: Approach for status determination
 - `schemeTypeCommunityRules`: Applicable community rules
 - `schemeTerritory`: Territory covered by the scheme
+- `policyOrLegalNotice`: Policy or legal notice
 - `listIssueDateTime`: Issue date/time of the LoTE
 - `nextUpdate`: Expected next update date/time
 
@@ -143,9 +157,9 @@ Digital identity of a service:
 - `MultilanguageString`: Localized text with language tag
 - `MultiLanguageURI`: Localized URI with language tag
 - `PostalAddress`: Structured postal address
-- `LoTEDateTime`: Date/time in ETSI format
+- `LoTEDateTime`: Date/time in ETSI format (a `kotlin.time.Instant` serialized as an ISO-8601 date-time)
 - `CountryCode`: ISO 3166-1 alpha-2 country code
-- `URI`: URI wrapper type
+- `Uri`: URI wrapper type
 
 ---
 
@@ -230,9 +244,9 @@ val lote: ListOfTrustedEntities = // ... deserialize from JSON
 
 // Get scheme information
 val schemeInfo = lote.schemeInformation
-println("Scheme: ${schemeInfo.schemeName.firstOrNull()?.value}")
+println("Scheme: ${schemeInfo.schemeName?.firstOrNull()?.value}")
 println("Operator: ${schemeInfo.schemeOperatorName.firstOrNull()?.value}")
-println("Territory: ${schemeInfo.schemeTerritory.code}")
+println("Territory: ${schemeInfo.schemeTerritory?.value}")
 
 // Iterate over trusted entities
 lote.entities?.forEach { entity ->
@@ -255,7 +269,7 @@ val service: TrustedEntityService = // ... get service
 val certificates = service.information.digitalIdentity.x509Certificates
 certificates?.forEach { cert ->
     println("Certificate encoding: ${cert.encoding}")
-    println("Certificate value: ${cert.val}")
+    println("Certificate value: ${cert.value.size} bytes of base64-encoded DER")
 }
 
 // Access X.509 Subject Key Identifiers

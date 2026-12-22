@@ -316,11 +316,12 @@ public object EudiwIosTrust {
      * whose certificates only publish CRL distribution points:
      *
      * ```kotlin
-     * // check CRLs instead of OCSP
+     * // check CRLs instead of OCSP; the application supplies the CRL check, because
+     * // Security.framework never reports a positive response from a CRL
      * EudiwIosTrust.usingBundledAnchors(
      *     anchors = anchors,
      *     method = BundledAnchorMethod.PKIX,
-     *     pkix = ValidateCertificateChainUsingPKIXIos(IosRevocationMethod.CRL),
+     *     pkix = ValidateCertificateChainUsingPKIXIos(IosRevocationMethod.CRL, checkCrlRevocation),
      * )
      * // no revocation checking at all (e.g. offline tests)
      * EudiwIosTrust.usingBundledAnchors(
