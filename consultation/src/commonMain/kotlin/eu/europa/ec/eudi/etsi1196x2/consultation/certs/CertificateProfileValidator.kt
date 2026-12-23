@@ -231,10 +231,13 @@ private class DefaultCertificateValidator<CERT : Any>(
         certificates: Iterable<CERT>,
         getCertificateInfo: (CERT) -> String,
     ) {
-        val violationsPerCert = validateAll(profile, certificates, getCertificateInfo)
-            .mapValues { (_, evaluation) ->
-                evaluation as CertificateConstraintEvaluation.Violated
+        val violationsPerCert = buildMap {
+            validateAll(profile, certificates, getCertificateInfo).forEach { (certificateInfo, evaluation) ->
+                if (evaluation is CertificateConstraintEvaluation.Violated) {
+                    put(certificateInfo, evaluation)
+                }
             }
+        }
 
         if (violationsPerCert.isNotEmpty()) {
             error(
