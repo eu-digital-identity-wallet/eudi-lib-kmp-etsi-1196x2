@@ -38,9 +38,9 @@ public val EUPubEAAProvidersList: EUListOfTrustedEntitiesProfile =
                 revocation = Uri.parse(ETSI19602.EU_PUB_EAA_PROVIDERS_SVC_TYPE_REVOCATION),
             ),
             serviceDigitalIdentityMustHaveCertificates = false,
-            serviceStatuses = setOf(
-                Uri.parse("http://uri.etsi.org/19602/PubEAAProvidersList/SvcStatus/notified"),
-                Uri.parse("http://uri.etsi.org/19602/PubEAAProvidersList/SvcStatus/withdrawn"),
+            serviceStatuses = ServiceStatuses.Applicable(
+                active = Uri.parse(ETSI19602.EU_PUB_EAA_PROVIDERS_SVC_STATUS_NOTIFIED),
+                nonActive = Uri.parse(ETSI19602.EU_PUB_EAA_PROVIDERS_SVC_STATUS_WITHDRAWN),
             ),
             serviceDigitalIdentityCertificateType = ServiceDigitalIdentityCertificateType.EndEntityOrCA,
         ),

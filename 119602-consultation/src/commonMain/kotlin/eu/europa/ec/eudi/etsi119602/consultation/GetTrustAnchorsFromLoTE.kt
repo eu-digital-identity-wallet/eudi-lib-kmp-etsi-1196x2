@@ -16,8 +16,7 @@
 package eu.europa.ec.eudi.etsi119602.consultation
 
 import eu.europa.ec.eudi.etsi119602.datamodel.ListOfTrustedEntities
-import eu.europa.ec.eudi.etsi119602.datamodel.ServiceDigitalIdentity
-import eu.europa.ec.eudi.etsi119602.datamodel.TrustedEntityService
+import eu.europa.ec.eudi.etsi119602.datamodel.ServiceInformation
 import eu.europa.ec.eudi.etsi119602.datamodel.Uri
 import eu.europa.ec.eudi.etsi1196x2.consultation.GetTrustAnchors
 import eu.europa.ec.eudi.etsi1196x2.consultation.NonEmptyList
@@ -36,31 +35,29 @@ public data class LoadedLoTE(
     val otherLists: List<ListOfTrustedEntities>,
 )
 
+public data class SvcTypeQuery(val svcType: Uri, val statuses: Set<Uri>)
+
 /**
  * An implementation of [GetTrustAnchors] that retrieves trust anchors from a List of Trusted Entities (LoTE).
  *
  * This class handles:
  * 1. Loading a LoTE from a specified URL, including any other lists pointed to by the main list.
  * 2. Filtering services based on the requested service type URI.
- * 3. Converting service digital identities into the desired [TRUST_ANCHOR] type.
- * 4. Validating extracted certificates against optional constraints.
+ * 3. Validating extracted certificates against optional constraints.
  *
  * It uses a [LoadLoTEAndPointers] service which typically implements caching. Access to the [invoke]
  * method is synchronized to prevent multiple concurrent downloads when the cache is empty.
  *
- * @param TRUST_ANCHOR the type of the trust anchor to produce
  * @param loTEDownloadUrl the URI where the LoTE is located
  * @param loadLoTEAndPointers the service used to load the LoTE and its pointers
  * @param continueOnProblem strategy for handling errors during the loading process of other LoTE pointers.
  * Failing to load a main LoTE is always an unrecoverable error.
- * @param createTrustAnchors factory function to create trust anchors from digital identities
  */
-public class GetTrustAnchorsFromLoTE<out TRUST_ANCHOR : Any>(
+public class GetTrustAnchorsFromLoTE(
     private val loTEDownloadUrl: Uri,
     private val loadLoTEAndPointers: LoadLoTEAndPointers,
     private val continueOnProblem: ContinueOnProblem = ContinueOnProblem.Never,
-    private val createTrustAnchors: (ServiceDigitalIdentity) -> List<TRUST_ANCHOR>,
-) : GetTrustAnchors<Uri, TRUST_ANCHOR> {
+) : GetTrustAnchors<SvcTypeQuery, ServiceInformation> {
 
     private val mutex = Mutex()
 
@@ -76,10 +73,8 @@ public class GetTrustAnchorsFromLoTE<out TRUST_ANCHOR : Any>(
      * @return a non-empty list of trust anchors, or null if no services of the requested type are found
      * @throws IllegalStateException in case of a loading problem or if the certificate constraints are not met
      */
-    override suspend fun invoke(query: Uri): NonEmptyList<TRUST_ANCHOR>? = mutex.withLock {
-        val trustAnchors =
-            loadLoTe().trustAnchorsFor(query)
-
+    override suspend fun invoke(query: SvcTypeQuery): NonEmptyList<ServiceInformation>? = mutex.withLock {
+        val trustAnchors = loadLoTe().trustAnchorsFor(query)
         NonEmptyList.nelOrNull(trustAnchors)
     }
 
@@ -92,16 +87,18 @@ public class GetTrustAnchorsFromLoTE<out TRUST_ANCHOR : Any>(
 
     private fun LoTELoadResult.toLoadedLoTE(): LoadedLoTE? = list?.let { mainList -> LoadedLoTE(list = mainList.lote, otherLists = otherLists.map { it.lote }) }
 
-    private fun LoadedLoTE.trustAnchorsFor(svcType: Uri): List<TRUST_ANCHOR> = servicesOfType(svcType).flatMap { trustedService ->
-        trustedService.information.digitalIdentity.trustAnchors()
+    private fun LoadedLoTE.trustAnchorsFor(svcType: SvcTypeQuery): List<ServiceInformation> = (listOf(list) + otherLists).flatMap { it.servicesOf(svcType) }
+
+    private fun ListOfTrustedEntities.servicesOf(query: SvcTypeQuery): List<ServiceInformation> = entities.orEmpty()
+        .flatMap { trustedEntity ->
+            trustedEntity.services.filter { it.information.match(query) }.map { it.information }
+        }
+
+    private fun ServiceInformation.match(query: SvcTypeQuery): Boolean {
+        fun matchStatus(): Boolean = query.statuses.isEmpty() || status in query.statuses
+        fun matchesType(): Boolean = typeIdentifier == query.svcType
+        return matchesType() && matchStatus()
     }
-
-    private fun ListOfTrustedEntities.servicesOf(svcType: Uri): List<TrustedEntityService> = entities.orEmpty()
-        .flatMap { it.services.filter { svc -> svc.information.typeIdentifier == svcType } }
-
-    private fun LoadedLoTE.servicesOfType(svcType: Uri): List<TrustedEntityService> = (listOf(list) + otherLists).flatMap { it.servicesOf(svcType) }
-
-    private fun ServiceDigitalIdentity.trustAnchors(): List<TRUST_ANCHOR> = createTrustAnchors(this)
 
     private fun raiseLoadingProblems(result: LoTELoadResult): Nothing {
         val causes = mutableListOf<Throwable?>()

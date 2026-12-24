@@ -42,7 +42,7 @@ public val EUWRPACProvidersList: EUListOfTrustedEntitiesProfile =
                 revocation = Uri.parse(ETSI19602.EU_WRPAC_PROVIDERS_SVC_TYPE_REVOCATION),
             ),
             serviceDigitalIdentityMustHaveCertificates = true,
-            serviceStatuses = emptySet(),
+            serviceStatuses = ServiceStatuses.NotApplicable,
             serviceDigitalIdentityCertificateType = ServiceDigitalIdentityCertificateType.CA,
         ),
     )
