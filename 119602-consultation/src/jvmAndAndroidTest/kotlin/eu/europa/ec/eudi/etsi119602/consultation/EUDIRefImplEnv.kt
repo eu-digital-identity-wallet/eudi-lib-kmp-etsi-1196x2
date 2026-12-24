@@ -19,6 +19,7 @@ import eu.europa.ec.eudi.etsi119602.consultation.eu.CertificateProfileValidatorJ
 import eu.europa.ec.eudi.etsi119602.consultation.eu.pidSigningCertificateProfile
 import eu.europa.ec.eudi.etsi119602.consultation.eu.walletProviderSigningCertificateProfile
 import eu.europa.ec.eudi.etsi119602.consultation.eu.wrpAccessCertificateProfile
+import eu.europa.ec.eudi.etsi119602.datamodel.ServiceInformation
 import eu.europa.ec.eudi.etsi119602.datamodel.Uri
 import eu.europa.ec.eudi.etsi1196x2.consultation.*
 import eu.europa.ec.eudi.etsi1196x2.consultation.certs.CertificateConstraintEvaluation
@@ -27,9 +28,12 @@ import io.ktor.client.*
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.files.Path
 import java.nio.file.Files
-import java.security.cert.TrustAnchor
 import java.security.cert.X509Certificate
-import kotlin.test.*
+import kotlin.test.Ignore
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.hours
 
 object EUDIRefImplEnv {
@@ -101,7 +105,7 @@ class EUDIRefImplEnvTest {
     private fun isChainTrustedForContext(
         httpClient: HttpClient,
         fileStore: LoTEFileStore,
-    ): ComposeChainTrust<List<X509Certificate>, VerificationContext, TrustAnchor> {
+    ): ComposeChainTrust<List<X509Certificate>, VerificationContext, ServiceInformation> {
         val loadLoTE = LoadSingleLoTEWithFileCache(
             fileStore = fileStore,
             downloadSingleLoTE = DownloadSingleLoTE(httpClient),
@@ -167,7 +171,7 @@ class EUDIRefImplEnvTest {
     }
 
     @Test
-    @Ignore("Unstable network-based test")
+    // @Ignore("Unstable network-based test")
     @OptIn(SensitiveApi::class)
     fun testCertificateTrust() = runTest {
         createHttpClient().use { httpClient ->
@@ -185,13 +189,21 @@ class EUDIRefImplEnvTest {
         }
     }
 
-    private suspend fun IsChainTrustedForEUDIW<List<X509Certificate>, TrustAnchor>.testCertificate(pem: String, context: VerificationContext) {
+    private suspend fun IsChainTrustedForEUDIW<List<X509Certificate>, ServiceInformation>.testCertificate(
+        pem: String,
+        context: VerificationContext,
+    ) {
         val certificate = x509Certificate(pem)
         val certificationChainValidation = invoke(listOf(certificate), context)
             ?: error("Verification context $context has not been configured")
 
-        if (certificationChainValidation is CertificationChainValidation.NotTrusted) {
-            fail("Certificate could not be validated against context $context", certificationChainValidation.cause)
+        when (certificationChainValidation) {
+            is CertificationChainValidation.NotTrusted -> fail(
+                "Certificate could not be validated against context $context",
+                certificationChainValidation.cause,
+            )
+
+            is CertificationChainValidation.Trusted<ServiceInformation> -> println("Matched to ${certificationChainValidation.trustAnchor.name}")
         }
     }
 

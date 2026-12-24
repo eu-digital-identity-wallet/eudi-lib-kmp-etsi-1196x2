@@ -40,6 +40,7 @@ object DIGIT {
         eaaProviders = mapOf(
             "mdl" to loteUrl("mdl-providers.json"),
         ),
+        pubEaaProviders = loteUrl("pub-eaa-providers.json"),
     )
 
     //
@@ -66,6 +67,7 @@ object DIGIT {
                             put(VerificationContext.EAAStatus("mdl"), revocation)
                         },
                         serviceDigitalIdentityCertificateType = ServiceDigitalIdentityCertificateType.EndEntityOrCA,
+                        statusCheck = LotEMeta.StatusCheck.NotApplicable,
                     ),
                 ),
             )
@@ -99,6 +101,8 @@ class DIGITTest {
                     VerificationContext.WalletRelyingPartyAccessCertificate,
                     VerificationContext.EAA("mdl"),
                     VerificationContext.EAAStatus("mdl"),
+                    VerificationContext.PubEAA,
+                    VerificationContext.PubEAAStatus,
                 )
 
             val actualContexts = isChainTrustedForContext.supportedContexts
