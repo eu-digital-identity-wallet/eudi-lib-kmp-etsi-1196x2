@@ -17,6 +17,7 @@ package eu.europa.ec.eudi.etsi119602.consultation
 
 import eu.europa.ec.eudi.etsi119602.consultation.eu.ServiceDigitalIdentityCertificateType
 import eu.europa.ec.eudi.etsi119602.datamodel.ServiceDigitalIdentity
+import eu.europa.ec.eudi.etsi119602.datamodel.ServiceInformation
 import eu.europa.ec.eudi.etsi119602.datamodel.Uri
 import eu.europa.ec.eudi.etsi1196x2.consultation.*
 import eu.europa.ec.eudi.etsi1196x2.consultation.certs.CertificateProfile
@@ -44,11 +45,21 @@ import kotlin.time.Duration
 public data class LotEMeta<CTX>(
     val svcTypePerCtx: Map<CTX, SvcAndEEProfile>,
     val serviceDigitalIdentityCertificateType: ServiceDigitalIdentityCertificateType,
+    val statusCheck: StatusCheck,
 ) {
     public data class SvcAndEEProfile(
         val svcTypeIdentifier: Uri,
         val endEntityProfile: CertificateProfile?,
     )
+
+    public sealed interface StatusCheck {
+        public data object NotApplicable : StatusCheck
+        public data class OneOf(val statuses: Set<Uri>) : StatusCheck {
+            init {
+                require(statuses.isNotEmpty())
+            }
+        }
+    }
 }
 
 /**
@@ -58,12 +69,10 @@ public data class LotEMeta<CTX>(
  *
  * @param CHAIN The type representing a certificate chain.
  * @param CTX The type representing a context within which a trust decision is made.
- * @param TRUST_ANCHOR The type representing a trust anchor.
  * @param CERT The type representing a X509 Certificate, found in [CHAIN]
  *
  * @property loadLoTEAndPointers A loader for fetching LoTEs and their pointers.
  * @property svcTypePerCtx Supported metadata linked to LoTEs, defining service types per specific contexts.
- * @property createTrustAnchors A function that creates a list of trust anchors from a service digital identity.
  * @property directTrust A certificate chain validator based on direct trust.
  * @property pkix A certificate chain validator based on PKIX.
  * @property continueOnProblem Strategy indicating whether to continue on specific problems while loading other LoTE pointers.
@@ -72,12 +81,11 @@ public data class LotEMeta<CTX>(
  * of end-entity certificate of a chain to the chain validation.
  * @param endEntityCertificateOf A way to obtain the end entity certificate from a chain.
  */
-public class ProvisionTrustAnchorsFromLoTEs<CHAIN : Any, CTX : Any, TRUST_ANCHOR : Any, in CERT : Any>(
+public class ProvisionTrustAnchorsFromLoTEs<CHAIN : Any, CTX : Any, in CERT : Any>(
     private val loadLoTEAndPointers: LoadLoTEAndPointers,
     private val svcTypePerCtx: SupportedLists<LotEMeta<CTX>>,
-    private val createTrustAnchors: (ServiceDigitalIdentity) -> List<TRUST_ANCHOR>,
-    private val directTrust: ValidateCertificateChainUsingDirectTrust<CHAIN, TRUST_ANCHOR>,
-    private val pkix: ValidateCertificateChainUsingPKIX<CHAIN, TRUST_ANCHOR>,
+    private val directTrust: ValidateCertificateChainUsingDirectTrust<CHAIN, ServiceInformation>,
+    private val pkix: ValidateCertificateChainUsingPKIX<CHAIN, ServiceInformation>,
     private val continueOnProblem: ContinueOnProblem = ContinueOnProblem.Never,
     private val certificateProfileValidator: CertificateProfileValidator<CERT>,
     private val endEntityCertificateOf: (CHAIN) -> CERT,
@@ -91,7 +99,7 @@ public class ProvisionTrustAnchorsFromLoTEs<CHAIN : Any, CTX : Any, TRUST_ANCHOR
      *
      * @return a [ComposeChainTrust] instance
      */
-    public fun nonCached(loteLocationsSupported: SupportedLists<Uri>): ComposeChainTrust<CHAIN, CTX, TRUST_ANCHOR> = loteLocationsSupported
+    public fun nonCached(loteLocationsSupported: SupportedLists<Uri>): ComposeChainTrust<CHAIN, CTX, ServiceInformation> = loteLocationsSupported
         .cfgs()
         .flatMap { cfg -> createValidators(cfg.metadata, createGetTrustAnchorsFromLoTE(cfg)) }
         .compose()
@@ -117,7 +125,7 @@ public class ProvisionTrustAnchorsFromLoTEs<CHAIN : Any, CTX : Any, TRUST_ANCHOR
         ttl: Duration,
         cacheDispatcher: CoroutineDispatcher = Dispatchers.Default,
         clock: Clock = Clock.System,
-    ): ComposeChainTrust<CHAIN, CTX, TRUST_ANCHOR> = with(disposableScope) {
+    ): ComposeChainTrust<CHAIN, CTX, ServiceInformation> = with(disposableScope) {
         val cacheArguments = CacheArguments(cacheDispatcher, clock, ttl)
         loteLocationsSupported
             .cfgs()
@@ -128,11 +136,16 @@ public class ProvisionTrustAnchorsFromLoTEs<CHAIN : Any, CTX : Any, TRUST_ANCHOR
 
     private fun createValidators(
         metadata: LotEMeta<CTX>,
-        getTrustAnchors: GetTrustAnchors<Uri, TRUST_ANCHOR>,
-    ): List<IsChainTrustedForContext<CHAIN, CTX, TRUST_ANCHOR>> {
-        val baseChainValidator: ValidateCertificateChain<CHAIN, TRUST_ANCHOR> = baseCertificateChainValidators(metadata)
+        getTrustAnchors: GetTrustAnchors<SvcTypeQuery, ServiceInformation>,
+    ): List<IsChainTrustedForContext<CHAIN, CTX, ServiceInformation>> {
+        val baseChainValidator: ValidateCertificateChain<CHAIN, ServiceInformation> =
+            baseCertificateChainValidators(metadata)
+        val statuses = when (val check = metadata.statusCheck) {
+            LotEMeta.StatusCheck.NotApplicable -> emptySet()
+            is LotEMeta.StatusCheck.OneOf -> check.statuses
+        }
         return metadata.groupPerCertificateProfile().map { (certProf, svcTypePerCtx) ->
-            createValidator(svcTypePerCtx, getTrustAnchors, baseChainValidator, certProf)
+            createValidator(svcTypePerCtx, getTrustAnchors, baseChainValidator, certProf, statuses)
         }
     }
 
@@ -154,12 +167,13 @@ public class ProvisionTrustAnchorsFromLoTEs<CHAIN : Any, CTX : Any, TRUST_ANCHOR
 
     private fun createValidator(
         svcTypePerCtx: Map<CTX, Uri>,
-        getTrustAnchors: GetTrustAnchors<Uri, TRUST_ANCHOR>,
-        baseChainValidator: ValidateCertificateChain<CHAIN, TRUST_ANCHOR>,
+        getTrustAnchors: GetTrustAnchors<SvcTypeQuery, ServiceInformation>,
+        baseChainValidator: ValidateCertificateChain<CHAIN, ServiceInformation>,
         endEntityCertificateProfile: CertificateProfile?,
-    ): IsChainTrustedForContext<CHAIN, CTX, TRUST_ANCHOR> {
+        statuses: Set<Uri>,
+    ): IsChainTrustedForContext<CHAIN, CTX, ServiceInformation> {
         checkNotNull(svcTypePerCtx.isNotEmpty()) { "svcTypePerCtx cannot be empty" }
-        val transformation = svcTypePerCtx.mapValues { it.value }
+        val transformation: Map<CTX, SvcTypeQuery> = svcTypePerCtx.mapValues { SvcTypeQuery(it.value, statuses) }
         val chainValidator = endEntityCertificateProfile
             ?.let { baseChainValidator.withEndEntityProfile(it) }
             ?: baseChainValidator
@@ -167,37 +181,36 @@ public class ProvisionTrustAnchorsFromLoTEs<CHAIN : Any, CTX : Any, TRUST_ANCHOR
         return isChainTrustedForCtx
     }
 
-    private fun ValidateCertificateChain<CHAIN, TRUST_ANCHOR>.withEndEntityProfile(endEntityCertificateProfile: CertificateProfile) = withEndEntityProfile(certificateProfileValidator, endEntityCertificateProfile, endEntityCertificateOf)
+    private fun ValidateCertificateChain<CHAIN, ServiceInformation>.withEndEntityProfile(endEntityCertificateProfile: CertificateProfile) = withEndEntityProfile(certificateProfileValidator, endEntityCertificateProfile, endEntityCertificateOf)
 
     private fun createGetTrustAnchorsFromLoTE(
         cfg: LoTECfg<CTX>,
         args: CacheArguments,
-    ): GetTrustAnchorsCachedSource<Uri, TRUST_ANCHOR> {
+    ): GetTrustAnchorsCachedSource<SvcTypeQuery, ServiceInformation> {
         val getTrustAnchors = createGetTrustAnchorsFromLoTE(cfg)
         return getTrustAnchors.cached(args, cfg.metadata.svcTypePerCtx.size)
     }
 
     private fun createGetTrustAnchorsFromLoTE(
         cfg: LoTECfg<CTX>,
-    ): GetTrustAnchors<Uri, TRUST_ANCHOR> = GetTrustAnchorsFromLoTE(
+    ): GetTrustAnchors<SvcTypeQuery, ServiceInformation> = GetTrustAnchorsFromLoTE(
         loTEDownloadUrl = cfg.downloadUrl,
         loadLoTEAndPointers = loadLoTEAndPointers,
         continueOnProblem = continueOnProblem,
-        createTrustAnchors = createTrustAnchors,
     )
 
     private fun baseCertificateChainValidators(
         metadata: LotEMeta<CTX>,
-    ): ValidateCertificateChain<CHAIN, TRUST_ANCHOR> = when (metadata.serviceDigitalIdentityCertificateType) {
+    ): ValidateCertificateChain<CHAIN, ServiceInformation> = when (metadata.serviceDigitalIdentityCertificateType) {
         ServiceDigitalIdentityCertificateType.EndEntity -> directTrust
         ServiceDigitalIdentityCertificateType.CA -> pkix
         ServiceDigitalIdentityCertificateType.EndEntityOrCA -> directTrust or pkix
     }
 
-    private fun GetTrustAnchors<Uri, TRUST_ANCHOR>.cached(
+    private fun GetTrustAnchors<SvcTypeQuery, ServiceInformation>.cached(
         args: CacheArguments,
         expectedQueries: Int,
-    ): GetTrustAnchorsCachedSource<Uri, TRUST_ANCHOR> = cached(args.cacheDispatcher, args.clock, args.ttl, expectedQueries)
+    ): GetTrustAnchorsCachedSource<SvcTypeQuery, ServiceInformation> = cached(args.cacheDispatcher, args.clock, args.ttl, expectedQueries)
 
     private fun SupportedLists<Uri>.cfgs(): SupportedLists<LoTECfg<CTX>> = SupportedLists.combine(this, svcTypePerCtx) { url, ctx ->
         LoTECfg(url, ctx)
@@ -215,19 +228,17 @@ public class ProvisionTrustAnchorsFromLoTEs<CHAIN : Any, CTX : Any, TRUST_ANCHOR
     )
 
     public companion object {
-        public fun <CHAIN : Any, TRUST_ANCHOR : Any, CERT : Any> eudiw(
+        public fun <CHAIN : Any, CERT : Any> eudiw(
             loadLoTEAndPointers: LoadLoTEAndPointers,
             svcTypePerCtx: SupportedLists<LotEMeta<VerificationContext>> = SupportedLists.eu(),
-            createTrustAnchors: (ServiceDigitalIdentity) -> List<TRUST_ANCHOR>,
-            directTrust: ValidateCertificateChainUsingDirectTrust<CHAIN, TRUST_ANCHOR>,
-            pkix: ValidateCertificateChainUsingPKIX<CHAIN, TRUST_ANCHOR>,
+            directTrust: ValidateCertificateChainUsingDirectTrust<CHAIN, ServiceInformation>,
+            pkix: ValidateCertificateChainUsingPKIX<CHAIN, ServiceInformation>,
             continueOnProblem: ContinueOnProblem = ContinueOnProblem.Never,
             certificateProfileValidator: CertificateProfileValidator<CERT>,
             endEntityCertificateOf: (CHAIN) -> CERT,
-        ): ProvisionTrustAnchorsFromLoTEs<CHAIN, VerificationContext, TRUST_ANCHOR, CERT> = ProvisionTrustAnchorsFromLoTEs(
+        ): ProvisionTrustAnchorsFromLoTEs<CHAIN, VerificationContext, CERT> = ProvisionTrustAnchorsFromLoTEs(
             loadLoTEAndPointers,
             svcTypePerCtx,
-            createTrustAnchors,
             directTrust,
             pkix,
             continueOnProblem,

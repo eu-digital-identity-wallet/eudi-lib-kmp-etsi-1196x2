@@ -50,7 +50,7 @@ public val EUPIDProvidersList: EUListOfTrustedEntitiesProfile =
                 revocation = Uri.parse(ETSI19602.EU_PID_PROVIDERS_SVC_TYPE_REVOCATION),
             ),
             serviceDigitalIdentityMustHaveCertificates = true,
-            serviceStatuses = emptySet(),
+            serviceStatuses = ServiceStatuses.NotApplicable,
             serviceDigitalIdentityCertificateType = ServiceDigitalIdentityCertificateType.EndEntityOrCA,
         ),
     )

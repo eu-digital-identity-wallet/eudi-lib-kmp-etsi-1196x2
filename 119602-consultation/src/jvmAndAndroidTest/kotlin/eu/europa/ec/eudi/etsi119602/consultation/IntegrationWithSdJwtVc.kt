@@ -16,6 +16,7 @@
 package eu.europa.ec.eudi.etsi119602.consultation
 
 import com.nimbusds.jwt.SignedJWT
+import eu.europa.ec.eudi.etsi119602.datamodel.ServiceInformation
 import eu.europa.ec.eudi.etsi1196x2.consultation.AttestationIdentifier
 import eu.europa.ec.eudi.etsi1196x2.consultation.CertificationChainValidation
 import eu.europa.ec.eudi.etsi1196x2.consultation.IsChainTrustedForAttestation
@@ -76,7 +77,7 @@ object IntegrationWithSdJwtVc {
     )
 
     fun nimbusSdJwtVcVerifier(
-        isChainTrustedForAttestation: IsChainTrustedForAttestation<List<X509Certificate>, TrustAnchor>,
+        isChainTrustedForAttestation: IsChainTrustedForAttestation<List<X509Certificate>, ServiceInformation>,
         typeMetadataPolicy: TypeMetadataPolicy,
         checkStatus: CheckWithTokenStatusList?,
     ): SdJwtVcVerifier<SignedJWT> = NimbusSdJwtOps.SdJwtVcVerifier(

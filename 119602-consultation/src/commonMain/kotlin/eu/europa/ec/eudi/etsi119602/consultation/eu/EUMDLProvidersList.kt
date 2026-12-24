@@ -50,7 +50,7 @@ public val EUMDLProvidersList: EUListOfTrustedEntitiesProfile =
                 revocation = Uri.parse(EUMDLProvidersListSpec.SVC_TYPE_REVOCATION),
             ),
             serviceDigitalIdentityMustHaveCertificates = true,
-            serviceStatuses = emptySet(),
+            serviceStatuses = ServiceStatuses.NotApplicable,
             serviceDigitalIdentityCertificateType = ServiceDigitalIdentityCertificateType.EndEntityOrCA,
         ),
     )

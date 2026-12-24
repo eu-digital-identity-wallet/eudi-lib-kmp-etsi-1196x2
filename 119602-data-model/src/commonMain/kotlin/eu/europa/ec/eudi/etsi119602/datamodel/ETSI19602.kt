@@ -159,6 +159,8 @@ public object ETSI19602 {
     public const val EU_PUB_EAA_PROVIDERS_SCHEME_COMMUNITY_RULES: String = "http://uri.etsi.org/19602/PubEAAProvidersList/schemerules/EU"
     public const val EU_PUB_EAA_PROVIDERS_SVC_TYPE_ISSUANCE: String = "http://uri.etsi.org/19602/SvcType/PubEAA/Issuance"
     public const val EU_PUB_EAA_PROVIDERS_SVC_TYPE_REVOCATION: String = "http://uri.etsi.org/19602/SvcType/PubEAA/Revocation"
+    public const val EU_PUB_EAA_PROVIDERS_SVC_STATUS_NOTIFIED: String = "http://uri.etsi.org/19602/PubEAAProvidersList/SvcStatus/notified"
+    public const val EU_PUB_EAA_PROVIDERS_SVC_STATUS_WITHDRAWN: String = "http://uri.etsi.org/19602/PubEAAProvidersList/SvcStatus/withdrawn"
 
     //
     // EU RegistrarsAndRegisters

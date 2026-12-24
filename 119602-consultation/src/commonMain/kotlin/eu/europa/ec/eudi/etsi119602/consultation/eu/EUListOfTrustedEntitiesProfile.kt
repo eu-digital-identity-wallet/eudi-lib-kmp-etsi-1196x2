@@ -16,18 +16,7 @@
 package eu.europa.ec.eudi.etsi119602.consultation.eu
 
 import eu.europa.ec.eudi.etsi119602.consultation.eu.TrustedEntityAssertions.Companion.ensureTrustedEntities
-import eu.europa.ec.eudi.etsi119602.datamodel.Assertions
-import eu.europa.ec.eudi.etsi119602.datamodel.CountryCode
-import eu.europa.ec.eudi.etsi119602.datamodel.ETSI19602
-import eu.europa.ec.eudi.etsi119602.datamodel.HistoricalInformationPeriod
-import eu.europa.ec.eudi.etsi119602.datamodel.ListAndSchemeInformation
-import eu.europa.ec.eudi.etsi119602.datamodel.ListOfTrustedEntities
-import eu.europa.ec.eudi.etsi119602.datamodel.MultiLanguageURI
-import eu.europa.ec.eudi.etsi119602.datamodel.ServiceDigitalIdentity
-import eu.europa.ec.eudi.etsi119602.datamodel.ServiceHistoryInstance
-import eu.europa.ec.eudi.etsi119602.datamodel.ServiceInformation
-import eu.europa.ec.eudi.etsi119602.datamodel.TrustedEntity
-import eu.europa.ec.eudi.etsi119602.datamodel.Uri
+import eu.europa.ec.eudi.etsi119602.datamodel.*
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.monthsUntil
 
@@ -86,7 +75,8 @@ public data class EUListOfTrustedEntitiesProfile(
                 trustedEntitiesErrors[index] = e.message ?: "Unknown error"
             }
         }
-        val errorMessage = "Violation of ${listAndSchemeInformation.type}, trusted entities errors: ${trustedEntitiesErrors.map { "${it.key}: ${it.value}" }}"
+        val errorMessage =
+            "Violation of ${listAndSchemeInformation.type}, trusted entities errors: ${trustedEntitiesErrors.map { "${it.key}: ${it.value}" }}"
         check(trustedEntitiesErrors.isEmpty()) { errorMessage }
     }
 }
@@ -125,6 +115,27 @@ public sealed interface ServiceTypeIdentifiers {
     }
 }
 
+public sealed interface ServiceStatuses {
+    public data object NotApplicable : ServiceStatuses
+    public data class Applicable(
+        val active: Set<Uri>,
+        val nonActive: Set<Uri>,
+    ) : ServiceStatuses {
+        public constructor(active: Uri, nonActive: Uri) : this(setOf(active), setOf(nonActive))
+
+        init {
+            require(active.isNotEmpty()) { "Active service statuses cannot be empty" }
+            require(active.intersect(nonActive).isEmpty()) { "Active/nonactive service statuses cannot be intersect" }
+        }
+    }
+
+    public val statuses: Set<Uri>
+        get() = when (this) {
+            NotApplicable -> emptySet()
+            is Applicable -> active + nonActive
+        }
+}
+
 public enum class ServiceDigitalIdentityCertificateType {
     EndEntity,
     CA,
@@ -147,7 +158,7 @@ public data class EUTrustedEntitiesProfile(
     /**
      * Exclusive set of service statuses that trusted entities of the LoTE may support.
      */
-    val serviceStatuses: Set<Uri>,
+    val serviceStatuses: ServiceStatuses,
 
     val serviceDigitalIdentityCertificateType: ServiceDigitalIdentityCertificateType,
 )
@@ -350,7 +361,7 @@ internal interface TrustedEntityAssertions {
     fun ServiceInformation.ensureCompliesTo(trustedEntities: EUTrustedEntitiesProfile) {
         ensureServiceTypeIsAnyOf(trustedEntities.serviceTypeIdentifiers)
         ensureDigitalIdentityContainsX509Certificate(trustedEntities.serviceDigitalIdentityMustHaveCertificates)
-        ensureServiceStatusIn(trustedEntities.serviceStatuses)
+        ensureServiceStatusIn(trustedEntities.serviceStatuses.statuses)
     }
 
     @Throws(IllegalStateException::class)

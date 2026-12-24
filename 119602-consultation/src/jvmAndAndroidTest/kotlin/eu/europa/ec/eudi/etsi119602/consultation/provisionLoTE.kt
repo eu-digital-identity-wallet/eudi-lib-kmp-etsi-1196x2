@@ -16,10 +16,12 @@
 package eu.europa.ec.eudi.etsi119602.consultation
 
 import eu.europa.ec.eudi.etsi119602.datamodel.ListOfTrustedEntitiesClaims
-import eu.europa.ec.eudi.etsi1196x2.consultation.*
+import eu.europa.ec.eudi.etsi1196x2.consultation.SensitiveApi
+import eu.europa.ec.eudi.etsi1196x2.consultation.SupportedLists
+import eu.europa.ec.eudi.etsi1196x2.consultation.ValidateCertificateChainUsingPKIXJvm
+import eu.europa.ec.eudi.etsi1196x2.consultation.VerificationContext
 import kotlinx.serialization.json.JsonObject
 import java.security.cert.PKIXRevocationChecker
-import java.security.cert.TrustAnchor
 import java.security.cert.X509Certificate
 import java.util.*
 
@@ -28,15 +30,16 @@ fun getTrustAnchorsProvisioner(
     loadLoTE: LoadLoTE<String>,
     svcTypePerCtx: SupportedLists<LotEMeta<VerificationContext>> = SupportedLists.eu(),
     parseJwt: ParseJwt<JsonObject, ListOfTrustedEntitiesClaims> = ParseJwt(),
-): ProvisionTrustAnchorsFromLoTEs<List<X509Certificate>, VerificationContext, TrustAnchor, X509Certificate> = ProvisionTrustAnchorsFromLoTEs.eudiwJvm(
-    loadLoTEAndPointers = LoadLoTEAndPointers(
-        constraints = LoadLoTEAndPointers.Constraints.DoNotLoadOtherPointers,
-        verifyJwtSignature = NotValidating,
-        loadLoTE = loadLoTE,
-        parseJwt = parseJwt,
-    ),
-    svcTypePerCtx = svcTypePerCtx,
-    pkix = ValidateCertificateChainUsingPKIXJvm.withRevocationChecker {
-        options = EnumSet.of(PKIXRevocationChecker.Option.PREFER_CRLS)
-    },
-)
+): ProvisionTrustAnchorsFromLoTEs<List<X509Certificate>, VerificationContext, X509Certificate> =
+    ProvisionTrustAnchorsFromLoTEs.eudiwJvm(
+        loadLoTEAndPointers = LoadLoTEAndPointers(
+            constraints = LoadLoTEAndPointers.Constraints.DoNotLoadOtherPointers,
+            verifyJwtSignature = NotValidating,
+            loadLoTE = loadLoTE,
+            parseJwt = parseJwt,
+        ),
+        svcTypePerCtx = svcTypePerCtx,
+        pkix = ValidateCertificateChainUsingPKIXJvm.withRevocationChecker {
+            options = EnumSet.of(PKIXRevocationChecker.Option.PREFER_CRLS)
+        },
+    )

@@ -19,6 +19,7 @@ import com.nimbusds.jwt.SignedJWT
 import eu.europa.ec.eudi.etsi119602.consultation.*
 import eu.europa.ec.eudi.etsi119602.consultation.eu.ServiceDigitalIdentityCertificateType
 import eu.europa.ec.eudi.etsi119602.consultation.jp.JPPoC.LC_VCT
+import eu.europa.ec.eudi.etsi119602.datamodel.ServiceInformation
 import eu.europa.ec.eudi.etsi119602.datamodel.Uri
 import eu.europa.ec.eudi.etsi1196x2.consultation.*
 import eu.europa.ec.eudi.sdjwt.vc.*
@@ -29,7 +30,6 @@ import io.ktor.http.*
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.files.Path
 import java.nio.file.Files
-import java.security.cert.TrustAnchor
 import java.security.cert.X509Certificate
 import kotlin.test.Ignore
 import kotlin.test.Test
@@ -57,6 +57,7 @@ object JPPoC {
                 put(VerificationContext.WalletRelyingPartyAccessCertificate, issuance)
             },
             serviceDigitalIdentityCertificateType = ServiceDigitalIdentityCertificateType.CA,
+            statusCheck = LotEMeta.StatusCheck.NotApplicable,
         )
 
     private val learningCredentialProviders: LotEMeta<VerificationContext> = LotEMeta(
@@ -69,6 +70,7 @@ object JPPoC {
             put(VerificationContext.EAA(LC_USE_CASE), issuance)
         },
         serviceDigitalIdentityCertificateType = ServiceDigitalIdentityCertificateType.EndEntityOrCA,
+        statusCheck = LotEMeta.StatusCheck.NotApplicable,
     )
     val SVC_TYPE_PER_CTX: SupportedLists<LotEMeta<VerificationContext>> =
         SupportedLists(
@@ -143,7 +145,7 @@ class JPLoTEDownloaderTest {
 
     private fun sdJwtVcVerifier(
         httpClient: HttpClient,
-        isChainTrustedForAttestation: IsChainTrustedForAttestation<List<X509Certificate>, TrustAnchor>,
+        isChainTrustedForAttestation: IsChainTrustedForAttestation<List<X509Certificate>, ServiceInformation>,
     ): SdJwtVcVerifier<SignedJWT> {
         // Define SD-JWT-VC typed metadata policy
         val typeMetadataPolicy = TypeMetadataPolicy.RequiredFor(

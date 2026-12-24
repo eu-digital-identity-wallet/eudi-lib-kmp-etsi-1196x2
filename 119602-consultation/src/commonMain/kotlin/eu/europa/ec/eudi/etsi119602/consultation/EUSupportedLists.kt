@@ -46,7 +46,10 @@ public fun SupportedLists.Companion.eu(): SupportedLists<LotEMeta<VerificationCo
         issuance = VerificationContext.WalletRelyingPartyRegistrationCertificate,
         revocation = VerificationContext.WalletRelyingPartyRegistrationCertificateStatus,
     ),
-    pubEaaProviders = null,
+    pubEaaProviders = UseCase.PUBEAA.loteMeta(
+        issuance = VerificationContext.PubEAA,
+        revocation = VerificationContext.PubEAAStatus,
+    ),
     qeaProviders = null,
 )
 
@@ -66,26 +69,38 @@ private data class UseCase(
         private fun pidUseCase(at: Instant? = null): UseCase = UseCase(
             loteProfile = EUPIDProvidersList,
             issuanceCertificateProfile = pidSigningCertificateProfile(at = at),
-            null,
+            revocationCertificateProfile = null,
         )
 
-        private fun pubEAAUseCase(): UseCase = UseCase(EUPubEAAProvidersList, issuanceCertificateProfile = null, revocationCertificateProfile = null)
+        private fun pubEAAUseCase(): UseCase = UseCase(
+            loteProfile = EUPubEAAProvidersList,
+            issuanceCertificateProfile = null,
+            revocationCertificateProfile = null,
+        )
 
         private fun walletAttestationUseCase(at: Instant? = null): UseCase = UseCase(
-            EUWalletProvidersList,
+            loteProfile = EUWalletProvidersList,
             issuanceCertificateProfile = walletProviderSigningCertificateProfile(at = at),
             revocationCertificateProfile = null,
         )
 
         private fun wrpacUseCase(at: Instant? = null): UseCase = UseCase(
-            EUWRPACProvidersList,
+            loteProfile = EUWRPACProvidersList,
             issuanceCertificateProfile = wrpAccessCertificateProfile(at = at),
             revocationCertificateProfile = null,
         )
 
-        private fun wrpcUseCase(): UseCase = UseCase(EUWRPRCProvidersList, issuanceCertificateProfile = null, revocationCertificateProfile = null)
+        private fun wrpcUseCase(): UseCase = UseCase(
+            loteProfile = EUWRPRCProvidersList,
+            issuanceCertificateProfile = null,
+            revocationCertificateProfile = null,
+        )
 
-        private fun mdlUseCase(): UseCase = UseCase(EUMDLProvidersList, issuanceCertificateProfile = null, revocationCertificateProfile = null)
+        private fun mdlUseCase(): UseCase = UseCase(
+            loteProfile = EUMDLProvidersList,
+            issuanceCertificateProfile = null,
+            revocationCertificateProfile = null,
+        )
     }
 }
 
@@ -95,6 +110,10 @@ private fun <CTX : Any> UseCase.loteMeta(
 ): LotEMeta<CTX> = LotEMeta(
     svcTypePerCtx = svcTypePerCtx(issuance, revocation),
     serviceDigitalIdentityCertificateType = loteProfile.trustedEntities.serviceDigitalIdentityCertificateType,
+    statusCheck = when (val serviceStatuses = loteProfile.trustedEntities.serviceStatuses) {
+        is ServiceStatuses.Applicable -> LotEMeta.StatusCheck.OneOf(serviceStatuses.active)
+        ServiceStatuses.NotApplicable -> LotEMeta.StatusCheck.NotApplicable
+    },
 )
 
 private fun <CTX : Any> UseCase.svcTypePerCtx(
